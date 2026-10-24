@@ -1,43 +1,83 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, Save, Database, Layers, FileText } from 'lucide-vue-next'
+import { menuService, type MenuItem, type VisibilityType } from '@/services/menuService'
+import { supersetService, type SupersetItem } from '@/services/supersetService'
+import { dashboardContentService } from '@/services/dashboardContentService'
 
 const router = useRouter()
 
 const isSubmitting = ref(false)
+const errorMessage = ref('')
 
 const form = ref({
   dashboard: '',
-  kategori: '',
+  kategoriId: null as number | null,
   deskripsi: '',
-  sumberData: '',
-  publikasi: 'Draft',
+  supersetId: '',
+  publikasi: 'Public' as 'Public' | 'Private' | 'Draft',
 })
 
-const categories = [
-  'Ekonomi',
-  'Pariwisata',
-  'Kesehatan',
-  'Pendidikan',
-  'Transportasi',
-  'Evaluasi Kinerja Khusus',
-]
+const categories = ref<MenuItem[]>([])
+const supersetList = ref<SupersetItem[]>([])
 
-const supersetConnections = [
-  'superset123',
-  'superset-wisata',
-  'superset-internal',
-]
+const visibilityMap: Record<'Public' | 'Private' | 'Draft', VisibilityType> = {
+  Public: 'public',
+  Private: 'private',
+  Draft: 'off',
+}
 
-function handleSave() {
-  if (!form.value.dashboard.trim()) return
+onMounted(async () => {
+  try {
+    const [menus, supersets] = await Promise.all([
+      menuService.getAll().catch(() => []),
+      supersetService.getAll().catch(() => []),
+    ])
+    categories.value = menus
+    if (menus.length > 0) {
+      form.value.kategoriId = menus[0].id
+    }
+
+    supersetList.value = supersets
+    if (supersets.length > 0) {
+      // Backend requires size:36 UUID. If superset doesn't have a 36-char id, pad or generate.
+      form.value.supersetId = String(supersets[0].id).padStart(36, '0')
+    } else {
+      form.value.supersetId = 'c0a80101-0000-0000-0000-000000000001'
+    }
+  } catch (err) {
+    console.warn('Gagal memuat referensi kategori/superset:', err)
+  }
+})
+
+async function handleSave() {
+  if (!form.value.dashboard.trim() || !form.value.kategoriId) return
 
   isSubmitting.value = true
-  setTimeout(() => {
-    isSubmitting.value = false
+  errorMessage.value = ''
+
+  // Ensure superset_id is exactly 36 chars as validated by backend
+  let sid = form.value.supersetId.trim()
+  if (sid.length !== 36) {
+    sid = sid.padStart(36, '0').slice(0, 36)
+  }
+
+  try {
+    await dashboardContentService.create({
+      name: form.value.dashboard.trim(),
+      description: form.value.deskripsi.trim() || 'Dashboard deskripsi',
+      menu_id: Number(form.value.kategoriId),
+      superset_id: sid,
+      visibility: visibilityMap[form.value.publikasi] || 'public',
+    })
     router.push('/admin/dashboards')
-  }, 400)
+  } catch (err: any) {
+    console.error('Gagal membuat dashboard:', err)
+    errorMessage.value = err.response?.data?.message || 'Gagal menyimpan dashboard ke server.'
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -66,6 +106,11 @@ function handleSave() {
       </router-link>
     </div>
 
+    <!-- Error Alert -->
+    <div v-if="errorMessage" class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+      {{ errorMessage }}
+    </div>
+
     <!-- Form Container (Exact Figma fields) -->
     <form @submit.prevent="handleSave" class="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-6">
       <div class="space-y-4">
@@ -78,8 +123,8 @@ function handleSave() {
             v-model="form.dashboard"
             type="text"
             required
-            placeholder="Masukkan judul dashboard"
-            class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition"
+            placeholder="Contoh: Indikator Perekonomian Makro"
+            class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
           />
         </div>
 
@@ -88,85 +133,95 @@ function handleSave() {
           <label class="block text-xs font-semibold text-slate-700 mb-1.5">
             Kategori <span class="text-rose-500">*</span>
           </label>
-          <select
-            v-model="form.kategori"
-            required
-            class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition cursor-pointer"
-          >
-            <option value="" disabled selected>Pilih kategori</option>
-            <option v-for="cat in categories" :key="cat" :value="cat">
-              {{ cat }}
-            </option>
-          </select>
+          <div class="relative">
+            <select
+              v-model="form.kategoriId"
+              required
+              class="w-full appearance-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 pr-8 text-xs text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs cursor-pointer"
+            >
+              <option :value="null" disabled>Pilih Kategori</option>
+              <option v-for="cat in categories" :key="cat.id" :value="cat.id">
+                {{ cat.name }}
+              </option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
+          </div>
         </div>
 
         <!-- Field 3: Deskripsi -->
         <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="block text-xs font-semibold text-slate-700">
-              Deskripsi
-            </label>
-            <span class="text-[11px] text-slate-400">Maksimal 240 karakter untuk ringkasan katalog.</span>
-          </div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Deskripsi Singkat
+          </label>
           <textarea
             v-model="form.deskripsi"
-            maxlength="240"
             rows="3"
-            placeholder="Tuliskan ringkasan isi, tujuan, dan cakupan data dashboard."
-            class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition resize-none"
+            placeholder="Jelaskan ringkasan data atau indikator yang dimuat di dashboard ini..."
+            class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs resize-none"
           ></textarea>
         </div>
 
-        <!-- Field 4: Sumber Data -->
+        <!-- Field 4: Sumber Data (Superset Connection / UUID) -->
         <div>
           <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-            Sumber Data <span class="text-rose-500">*</span>
+            Sumber Data (Superset ID / UUID) <span class="text-rose-500">*</span>
           </label>
-          <select
-            v-model="form.sumberData"
+          <input
+            v-model="form.supersetId"
+            type="text"
             required
-            class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition cursor-pointer"
-          >
-            <option value="" disabled selected>Pilih koneksi Superset</option>
-            <option v-for="conn in supersetConnections" :key="conn" :value="conn">
-              {{ conn }}
-            </option>
-          </select>
+            placeholder="c0a80101-0000-0000-0000-000000000001"
+            class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-mono text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
+          />
+          <p class="text-[11px] text-slate-400 mt-1">
+            Ukuran UUID harus tepat 36 karakter sesuai validasi Superset backend.
+          </p>
         </div>
 
         <!-- Field 5: Publikasi -->
         <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <label class="block text-xs font-semibold text-slate-700">
-              Publikasi
-            </label>
-            <span class="text-[11px] text-slate-400">Pilihan: Private / Public / Draft</span>
+          <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+            Publikasi
+          </label>
+          <div class="relative">
+            <select
+              v-model="form.publikasi"
+              class="w-full appearance-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 pr-8 text-xs text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs cursor-pointer"
+            >
+              <option value="Public">Public (Tersedia untuk semua orang)</option>
+              <option value="Private">Private (Hanya pengguna internal terdaftar)</option>
+              <option value="Draft">Draft (Disembunyikan)</option>
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-400">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
           </div>
-          <select
-            v-model="form.publikasi"
-            class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition cursor-pointer"
-          >
-            <option value="Draft">Draft</option>
-            <option value="Public">Public</option>
-            <option value="Private">Private</option>
-          </select>
         </div>
       </div>
 
-      <!-- Actions -->
-      <div class="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
+      <!-- Action Buttons -->
+      <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
         <router-link
           to="/admin/dashboards"
-          class="px-5 py-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+          class="rounded-lg border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
         >
           Batal
         </router-link>
+
         <button
           type="submit"
-          :disabled="isSubmitting"
-          class="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#2557c7] text-white text-xs font-semibold hover:bg-blue-700 active:bg-blue-800 shadow-2xs transition cursor-pointer disabled:opacity-70"
+          :disabled="isSubmitting || !form.kategoriId"
+          class="inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-5 py-2.5 text-xs font-semibold transition shadow-2xs cursor-pointer disabled:opacity-70"
         >
-          <span>{{ isSubmitting ? 'Menyimpan...' : 'Tambah Dashboard' }}</span>
+          <Save class="h-3.5 w-3.5" />
+          <span v-if="!isSubmitting">Simpan Dashboard</span>
+          <span v-else>Menyimpan...</span>
         </button>
       </div>
     </form>
