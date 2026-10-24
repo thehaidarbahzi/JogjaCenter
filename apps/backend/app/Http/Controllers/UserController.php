@@ -6,6 +6,7 @@ use App\Mail\UserInvite;
 use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\UserRole;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -13,60 +14,6 @@ use Symfony\Component\HttpFoundation\Response;
 
 class UserController extends Controller
 {
-    public function index()
-    {
-        $users = User::with("roles")->get();
-        return response()->json(["data" => $users], Response::HTTP_OK);
-    }
-
-    public function show(int $id)
-    {
-        $user = User::with("roles")->findOrFail($id);
-        return response()->json(["data" => $user], Response::HTTP_OK);
-    }
-
-    public function update(Request $request, int $id)
-    {
-        $user = User::findOrFail($id);
-
-        $validated = $request->validate([
-            "fullname" => ["sometimes", "string", "max:255"],
-            "email" => ["sometimes", "email", "unique:users,email," . $user->id],
-            "password" => ["sometimes", "string", "min:8"],
-        ]);
-
-        if (isset($validated["fullname"])) {
-            $user->fullname = $validated["fullname"];
-        }
-        if (isset($validated["email"])) {
-            $user->email = $validated["email"];
-        }
-        if (isset($validated["password"])) {
-            $user->password = $validated["password"];
-        }
-
-        $user->save();
-
-        if ($request->has("role_id")) {
-            $user->roles()->sync([$request->input("role_id")]);
-        }
-
-        return response()->json([
-            "message" => "User updated successfully.",
-            "data" => $user->load("roles"),
-        ], Response::HTTP_OK);
-    }
-
-    public function destroy(int $id)
-    {
-        $user = User::findOrFail($id);
-        $user->delete();
-
-        return response()->json([
-            "message" => "User deleted successfully.",
-        ], Response::HTTP_OK);
-    }
-
     public function invite(Request $request)
     {
         $validation = $request->validate([
@@ -104,23 +51,14 @@ class UserController extends Controller
         );
     }
 
-    public function acceptInvitation(Request $request, ?string $invitationId = null)
+    public function acceptInvitation(Request $request, string $invitationId)
     {
-        $id = $invitationId ?? $request->input("id") ?? $request->input("token");
-
-        if (!$id) {
-            return response()->json(
-                ["message" => "Invitation ID is required."],
-                Response::HTTP_BAD_REQUEST,
-            );
-        }
-
-        $request->validate([
-            "password" => ["required", "string", "min:8"],
-            "fullname" => ["nullable", "string"],
+        // TODO: ngikut FE
+        $validation = $request->validate([
+            "id" => ["required", "email", "disposable_email"],
         ]);
 
-        $invitation = Invitation::where("id", $id)
+        $invitation = Invitation::where("id", $invitationId)
             ->where("expire_at", ">", CarbonImmutable::now())
             ->first();
 
@@ -133,24 +71,25 @@ class UserController extends Controller
 
         $user = User::where("email", $invitation->email)->first();
 
-        if ($user) {
-            $user->password = $request->input("password");
-            if ($request->filled("fullname")) {
-                $user->fullname = $request->input("fullname");
-            }
-            $user->save();
-            $user->roles()->syncWithoutDetaching([$invitation->role_id]);
-            $invitation->update(["accepted_at" => CarbonImmutable::now()]);
-        } else {
+        if (!$user) {
             $user = User::create([
                 "email" => $invitation->email,
-                "fullname" => $request->input("fullname") ?? explode("@", $invitation->email)[0],
-                "password" => $request->input("password"),
+                "password" => str()->random(16),
             ]);
-
-            $user->roles()->attach($invitation->role_id);
-            $invitation->update(["accepted_at" => CarbonImmutable::now()]);
         }
+
+        UserRole::create([
+            "user_id" => (int) $user->id,
+            "role_id" => (int) $invitation->role_id,
+        ]);
+
+        $invitation->update(["accepted_at" => CarbonImmutable::now()]);
+
+        activity("invitations")
+            ->causedBy($user)
+            ->performedOn($invitation)
+            ->withProperties(["user_id" => (int) $user->id])
+            ->log("User accepted the invitation and joined the system");
 
         return response()->json(
             ["message" => "Invitation accepted. You can now login."],
