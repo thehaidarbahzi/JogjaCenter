@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { menuService } from '@/services/menuService'
+import { dashboardContentService } from '@/services/dashboardContentService'
+import { useAuth } from '@/composables/useAuth'
 import {
   ChevronDown,
   Check,
@@ -18,6 +21,7 @@ import {
 } from 'lucide-vue-next'
 
 const router = useRouter()
+const { isAuthenticated } = useAuth()
 
 export interface DashboardItem {
   id: number | string
@@ -28,7 +32,19 @@ export interface DashboardItem {
   status: 'Terbit' | 'Draf' | 'Terjadwal'
 }
 
-const TOPIC_CONFIG: Record<
+const TOPIC_ICON_MAP: Record<string, any> = {
+  pariwisata: Compass,
+  kesehatan: HeartPulse,
+  pendidikan: GraduationCap,
+  transportasi: Bus,
+  kependudukan: Users,
+  ekonomi: TrendingUp,
+  lingkungan: Trees,
+  keamanan: ShieldCheck,
+  infrastruktur: Building2,
+}
+
+const DEFAULT_TOPIC_CONFIG: Record<
   string,
   { description: string; icon: any; total: number; publicCount: number; privateCount: number }
 > = {
@@ -97,10 +113,22 @@ const TOPIC_CONFIG: Record<
   },
 }
 
+const dynamicTopicConfig = ref<Record<
+  string,
+  { description: string; icon: any; total: number; publicCount: number; privateCount: number }
+>>(DEFAULT_TOPIC_CONFIG)
+
 const searchQuery = ref('')
 const selectedStatus = ref<'all' | 'public' | 'private'>('all')
 const isStatusDropdownOpen = ref(false)
 const statusDropdownRef = ref<HTMLElement | null>(null)
+
+// If user logs out or is not authenticated, prevent staying on 'private' filter
+watch(isAuthenticated, (authenticated) => {
+  if (!authenticated && selectedStatus.value === 'private') {
+    selectedStatus.value = 'all'
+  }
+})
 
 const statusLabels: Record<'all' | 'public' | 'private', string> = {
   all: 'Status: Semua',
@@ -121,8 +149,46 @@ function handleClickOutside(event: MouseEvent) {
   }
 }
 
+async function loadBackendCategories() {
+  try {
+    const [menus, contents] = await Promise.all([
+      menuService.getAll().catch(() => []),
+      dashboardContentService.getAll().catch(() => []),
+    ])
+
+    if (menus.length > 0) {
+      const merged: Record<
+        string,
+        { description: string; icon: any; total: number; publicCount: number; privateCount: number }
+      > = { ...DEFAULT_TOPIC_CONFIG }
+
+      menus.forEach((menu) => {
+        const key = menu.name.trim()
+        const lowerKey = key.toLowerCase()
+        const menuContents = contents.filter((c) => c.menu_id === menu.id)
+        const publicCnt = menuContents.filter((c) => c.visibility === 'public').length
+        const privateCnt = menuContents.filter((c) => c.visibility === 'private').length
+        const totalCnt = menuContents.length || (merged[key]?.total ?? 0)
+
+        merged[key] = {
+          description: menu.description || merged[key]?.description || `Data dan statistik kategori ${key}`,
+          icon: TOPIC_ICON_MAP[lowerKey] || merged[key]?.icon || FolderOpen,
+          total: totalCnt,
+          publicCount: publicCnt || (merged[key]?.publicCount ?? 0),
+          privateCount: privateCnt || (merged[key]?.privateCount ?? 0),
+        }
+      })
+
+      dynamicTopicConfig.value = merged
+    }
+  } catch (err) {
+    console.warn('Gagal memuat kategori dari backend:', err)
+  }
+}
+
 onMounted(() => {
   window.addEventListener('click', handleClickOutside)
+  loadBackendCategories()
 })
 
 onUnmounted(() => {
@@ -130,13 +196,14 @@ onUnmounted(() => {
 })
 
 const topicCards = computed(() => {
-  return Object.entries(TOPIC_CONFIG).map(([topicName, cfg]) => {
+  return Object.entries(dynamicTopicConfig.value).map(([topicName, cfg]) => {
     return {
       id: topicName.toLowerCase(),
       title: topicName,
       description: cfg.description,
       icon: cfg.icon,
-      total: cfg.total,
+      // For non-logged in users, total reflects public dashboards only
+      total: isAuthenticated.value ? cfg.total : cfg.publicCount,
       publicCount: cfg.publicCount,
       privateCount: cfg.privateCount,
     }
@@ -145,6 +212,11 @@ const topicCards = computed(() => {
 
 const filteredCards = computed(() => {
   return topicCards.value.filter((card) => {
+    // If not authenticated, hide categories that have zero public dashboards
+    if (!isAuthenticated.value && card.publicCount === 0) {
+      return false
+    }
+
     const q = searchQuery.value.trim().toLowerCase()
     const matchesSearch =
       !q ||
@@ -155,7 +227,7 @@ const filteredCards = computed(() => {
     if (selectedStatus.value === 'public') {
       matchesStatus = card.publicCount > 0
     } else if (selectedStatus.value === 'private') {
-      matchesStatus = card.privateCount > 0
+      matchesStatus = isAuthenticated.value && card.privateCount > 0
     }
 
     return matchesSearch && matchesStatus
@@ -173,164 +245,151 @@ function handleViewDetail(id: string) {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-7xl mx-auto selection:bg-blue-100">
+  <div class="space-y-[24px] max-w-[1200px] mx-auto selection:bg-blue-100 font-sans">
     <!-- Page Heading matching Figma Node 1:5910 -->
     <div>
-      <h1 class="text-[28px] font-semibold leading-[36px] tracking-tight text-slate-900">
+      <h1 class="text-[28px] font-bold leading-[36px] tracking-tight text-[#0f172a]">
         Dashboard
       </h1>
-      <p class="text-[14px] leading-[22px] text-slate-500 mt-1">
+      <p class="text-[14px] leading-[22px] text-[#475569] mt-1">
         Pantau data dan informasi berdasarkan kategori
       </p>
     </div>
 
     <!-- Search Controls matching Figma Node 1:5917 -->
-    <div class="space-y-3">
+    <div class="space-y-[12px]">
       <div>
-        <label class="block text-[14px] font-medium leading-[20px] text-slate-900 mb-1.5">
+        <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a] mb-1.5">
           Pencarian
         </label>
-        <div class="flex gap-3">
-          <div class="relative flex-1">
-            <input
-              v-model="searchQuery"
-              type="text"
-              placeholder="Cari kategori atau dashboard"
-              @keydown.enter.prevent
-              class="w-full h-12 rounded-lg border border-slate-200 bg-white px-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
-            />
-          </div>
-          <button
-            type="button"
-            class="h-12 w-28 rounded-lg bg-[#2952cc] text-sm font-medium text-white hover:bg-blue-700 active:bg-blue-800 transition shadow-2xs flex items-center justify-center cursor-pointer shrink-0"
-          >
-            Cari
-          </button>
+        <div class="relative w-full max-w-[560px]">
+          <Search class="absolute left-[16px] top-[14px] size-[18px] text-[#64748b]" />
+          <input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Cari dashboard..."
+            class="w-full h-[48px] pl-[46px] pr-[16px] bg-white border border-[#e2e8f0] rounded-[8px] text-[14px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none focus:border-[#2952cc] transition shadow-xs"
+          />
         </div>
       </div>
 
-      <!-- Public Filters: Filter Status Dropdown matching Figma Node 1:5959 -->
-      <div class="h-12 flex items-center">
-        <div ref="statusDropdownRef" class="relative">
+      <!-- Filters & Active Count matching Figma 1:5917 -->
+      <div class="flex flex-wrap items-center justify-between gap-[12px] pt-1">
+        <!-- Status Dropdown -->
+        <div class="relative" ref="statusDropdownRef">
           <button
             type="button"
             @click.stop="isStatusDropdownOpen = !isStatusDropdownOpen"
-            class="w-[180px] h-[44px] bg-white border border-slate-200 rounded-lg px-3 flex items-center justify-between text-slate-900 text-sm font-medium shadow-2xs hover:border-slate-300 transition cursor-pointer"
+            class="inline-flex items-center gap-[8px] h-[38px] px-[14px] bg-white border border-[#e2e8f0] rounded-[8px] text-[13px] font-medium text-[#475569] hover:bg-slate-50 transition shadow-xs cursor-pointer"
           >
             <span>{{ currentStatusLabel }}</span>
-            <ChevronDown
-              class="h-4 w-4 text-slate-700 transition-transform duration-200"
-              :class="{ 'rotate-180': isStatusDropdownOpen }"
-            />
+            <ChevronDown class="size-[14px] text-[#64748b] transition-transform duration-200" :class="{ 'rotate-180': isStatusDropdownOpen }" />
           </button>
 
-          <!-- Dropdown Card -->
+          <!-- Dropdown Menu -->
           <div
             v-if="isStatusDropdownOpen"
-            class="absolute left-0 mt-1.5 w-[180px] rounded-lg border border-slate-200 bg-white py-1 shadow-lg z-30 text-sm"
+            class="absolute left-0 mt-1 w-[180px] bg-white border border-[#e2e8f0] rounded-[8px] shadow-lg py-1 z-30 text-[13px]"
           >
             <button
               type="button"
               @click="setStatus('all')"
-              class="w-full px-3 py-2 text-left flex items-center justify-between text-slate-900 hover:bg-slate-50 transition cursor-pointer"
-              :class="{ 'font-semibold bg-blue-50/70 text-blue-700': selectedStatus === 'all' }"
+              class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#475569] cursor-pointer"
             >
               <span>Status: Semua</span>
-              <Check v-if="selectedStatus === 'all'" class="h-4 w-4 text-blue-600" />
+              <Check v-if="selectedStatus === 'all'" class="size-[14px] text-[#2952cc]" />
             </button>
             <button
               type="button"
               @click="setStatus('public')"
-              class="w-full px-3 py-2 text-left flex items-center justify-between text-slate-900 hover:bg-slate-50 transition cursor-pointer"
-              :class="{ 'font-semibold bg-blue-50/70 text-blue-700': selectedStatus === 'public' }"
+              class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#475569] cursor-pointer"
             >
               <span>Status: Publik</span>
-              <Check v-if="selectedStatus === 'public'" class="h-4 w-4 text-blue-600" />
+              <Check v-if="selectedStatus === 'public'" class="size-[14px] text-[#2952cc]" />
             </button>
+            <!-- Private filter is strictly hidden for unauthenticated users -->
             <button
+              v-if="isAuthenticated"
               type="button"
               @click="setStatus('private')"
-              class="w-full px-3 py-2 text-left flex items-center justify-between text-slate-900 hover:bg-slate-50 transition cursor-pointer"
-              :class="{ 'font-semibold bg-blue-50/70 text-blue-700': selectedStatus === 'private' }"
+              class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#475569] cursor-pointer"
             >
               <span>Status: Privat</span>
-              <Check v-if="selectedStatus === 'private'" class="h-4 w-4 text-blue-600" />
+              <Check v-if="selectedStatus === 'private'" class="size-[14px] text-[#2952cc]" />
             </button>
           </div>
+        </div>
+
+        <!-- Counter label -->
+        <div class="text-[12px] text-[#64748b]">
+          Menampilkan <span class="font-medium text-[#0f172a]">{{ filteredCards.length }}</span> kategori
         </div>
       </div>
     </div>
 
-    <!-- Empty State matching Figma Node 1:5892 (Dashboard - Hasil Kosong) -->
-    <div
-      v-if="filteredCards.length === 0"
-      class="bg-white rounded-xl border border-slate-200 h-[480px] flex flex-col items-center justify-center gap-4 text-center shadow-2xs"
-    >
-      <div class="size-[72px] rounded-full bg-[#d6e9fd] flex items-center justify-center text-[#0775c5]">
-        <Search class="h-8 w-8 stroke-[2.2]" />
-      </div>
-      <div class="space-y-1">
-        <h3 class="text-base font-semibold text-slate-900">
-          Hasil tidak ditemukan
-        </h3>
-        <p class="text-sm text-slate-500">
-          Coba kata kunci lain
-        </p>
-      </div>
-      <button
-        @click="resetSearch"
-        type="button"
-        class="mt-1 text-xs font-semibold text-[#0775c5] hover:underline cursor-pointer"
-      >
-        Reset pencarian
-      </button>
-    </div>
-
-    <!-- Topic Cards 3-Column Grid matching Figma Node 1:5920 -->
-    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+    <!-- Topic Cards Grid matching Figma 1:5910 (3 Columns Grid, h-[140px] cards) -->
+    <div v-if="filteredCards.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px]">
       <div
         v-for="card in filteredCards"
         :key="card.id"
+        class="bg-white border border-[#b2b6b9] rounded-[12px] h-[140px] p-[20px] flex flex-col justify-between hover:border-[#2952cc] transition shadow-xs cursor-pointer group"
         @click="handleViewDetail(card.id)"
-        class="bg-white border border-slate-200 rounded-xl p-5 shadow-2xs hover:shadow-md hover:border-blue-400 transition-all duration-200 min-h-[140px] flex flex-col justify-between cursor-pointer group"
       >
-        <!-- Card Header: Circle Icon + Title & Description -->
-        <div class="flex items-center gap-3">
-          <div
-            class="size-10 rounded-full bg-[#d6e9fd] text-[#0775c5] flex items-center justify-center shrink-0 group-hover:bg-[#0775c5] group-hover:text-white transition duration-200"
-          >
-            <component :is="card.icon" class="h-5 w-5" />
+        <!-- Topic Header -->
+        <div class="flex items-center gap-[12px]">
+          <div class="size-[40px] rounded-full bg-[#d6e9fd] text-[#0775c5] flex items-center justify-center shrink-0">
+            <component :is="card.icon" class="size-[20px]" />
           </div>
-          <div class="min-w-0 flex-1">
-            <h2 class="text-base font-semibold text-slate-900 truncate">
+          <div class="flex flex-col gap-[2px] overflow-hidden">
+            <h2 class="text-[16px] font-semibold text-[#090d11] leading-[24px] truncate">
               {{ card.title }}
             </h2>
-            <p class="text-xs text-slate-500 truncate mt-0.5">
+            <p class="text-[12px] text-[#242d34] leading-[18px] truncate">
               {{ card.description }}
             </p>
           </div>
         </div>
 
-        <!-- Card Footer: Counts & Badges + "Lihat" -->
-        <div class="flex items-center justify-between pt-3 border-t border-slate-100">
-          <div class="flex items-center gap-2 text-xs">
-            <span class="text-slate-600 font-normal">
+        <!-- Topic Footer -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-[8px]">
+            <span class="text-[12px] text-[#1e262c] leading-[18px]">
               {{ card.total }} dashboard
             </span>
-            <span class="bg-[#d6e9fd] text-[#0775c5] px-2 py-0.5 rounded-full font-normal">
+            <span class="bg-[#d6e9fd] text-[#0775c5] text-[12px] leading-[18px] px-[8px] py-[2px] rounded-full">
               {{ card.publicCount }} Publik
             </span>
-            <span class="bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-normal">
+            <!-- Private count badge is only shown for authenticated users -->
+            <span
+              v-if="isAuthenticated && card.privateCount > 0"
+              class="bg-[#d3d5d7] text-[#1e262c] text-[12px] leading-[18px] px-[8px] py-[2px] rounded-full"
+            >
               {{ card.privateCount }} Privat
             </span>
           </div>
-          <span
-            class="text-sm font-medium text-[#0775c5] group-hover:text-blue-700 flex items-center gap-1 group-hover:translate-x-0.5 transition"
-          >
+          <span class="text-[14px] font-medium text-[#0775c5] group-hover:underline">
             Lihat
           </span>
         </div>
       </div>
+    </div>
+
+    <!-- Empty State (Figma 1:5892) -->
+    <div v-else class="text-center py-16 bg-white rounded-[12px] border border-[#e2e8f0] p-8 shadow-xs">
+      <div class="size-[48px] bg-slate-100 text-[#64748b] rounded-full flex items-center justify-center mx-auto mb-3">
+        <FolderOpen class="size-[24px]" />
+      </div>
+      <h3 class="text-[14px] font-semibold text-[#0f172a]">Tidak ada kategori ditemukan</h3>
+      <p class="text-[12px] text-[#64748b] mt-1 max-w-sm mx-auto">
+        Kategori dengan kata kunci "{{ searchQuery }}" atau filter status saat ini tidak ditemukan.
+      </p>
+      <button
+        type="button"
+        @click="resetSearch"
+        class="mt-4 px-4 py-2 bg-[#2952cc] text-white rounded-[8px] text-[12px] font-medium hover:bg-[#1d449e] transition cursor-pointer"
+      >
+        Reset Pencarian
+      </button>
     </div>
   </div>
 </template>
