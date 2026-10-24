@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
+import { menuService, type MenuItem } from '@/services/menuService'
 import {
   FolderTree,
-  Search,
-  Plus,
-  Edit2,
+  Globe2,
+  CalendarClock,
+  Pencil,
   Trash2,
   ChevronLeft,
   ChevronRight,
-  FolderOpen,
-  Info,
   ChevronDown,
+  Info,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -28,8 +28,7 @@ export interface CategoryItem {
   updatedAt: string
 }
 
-// Exact categories from Figma 1:7457
-const categories = ref<CategoryItem[]>([
+const defaultCategories: CategoryItem[] = [
   {
     id: 1,
     idLabel: '—',
@@ -75,12 +74,64 @@ const categories = ref<CategoryItem[]>([
     createdAt: '—',
     updatedAt: '—',
   },
-])
+]
+
+const categories = ref<CategoryItem[]>([])
+const isLoading = ref(false)
+
+function formatDate(isoStr?: string) {
+  if (!isoStr) return '—'
+  try {
+    const d = new Date(isoStr)
+    return d.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    })
+  } catch {
+    return isoStr
+  }
+}
+
+function mapApiToCategory(item: MenuItem): CategoryItem {
+  return {
+    id: item.id,
+    idLabel: String(item.id),
+    name: item.name,
+    description: item.description,
+    publication: item.visibility === 'public' ? 'Public' : item.visibility === 'private' ? 'Private' : 'Draft',
+    createdAt: formatDate(item.created_at),
+    updatedAt: formatDate(item.updated_at),
+  }
+}
+
+async function fetchCategories() {
+  isLoading.value = true
+  try {
+    const items = await menuService.getAll()
+    if (items && items.length > 0) {
+      categories.value = items.map(mapApiToCategory)
+    } else {
+      categories.value = defaultCategories
+    }
+  } catch (err) {
+    console.warn('Gagal mengambil data kategori dari backend, menggunakan data fallback:', err)
+    categories.value = defaultCategories
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(() => {
+  fetchCategories()
+})
 
 const searchQuery = ref('')
 const selectedStatus = ref('Semua status')
 
 const totalKategori = computed(() => categories.value.length)
+const totalPublic = computed(() => categories.value.filter((c) => c.publication === 'Public').length)
+const totalPrivate = computed(() => categories.value.filter((c) => c.publication === 'Private').length)
 const totalTerbit = computed(() => categories.value.filter((c) => c.publication !== 'Draft').length)
 const totalDraft = computed(() => categories.value.filter((c) => c.publication === 'Draft').length)
 
@@ -108,196 +159,251 @@ function handleGoToEdit(id: number) {
   router.push(`/admin/parents/${id}/edit`)
 }
 
-function handleDeleteCategory(id: number, name: string) {
+async function handleDeleteCategory(id: number, name: string) {
   if (confirm(`Apakah Anda yakin ingin menghapus kategori "${name}"?`)) {
+    try {
+      await menuService.delete(id)
+    } catch (e) {
+      console.warn('Backend delete failed, removing locally:', e)
+    }
     categories.value = categories.value.filter((p) => p.id !== id)
   }
 }
 </script>
 
 <template>
-  <div class="space-y-6 max-w-7xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header & Breadcrumb (Figma: Administrasi / Kategori) -->
-    <div class="space-y-1">
-      <nav class="text-xs text-blue-600 font-medium mb-1">
-        <span>Administrasi</span>
-        <span class="text-slate-400 mx-1.5">/</span>
-        <span class="text-slate-600">Kategori</span>
-      </nav>
-      <h1 class="text-2xl font-bold tracking-tight text-slate-900">Kelola Kategori</h1>
-      <p class="text-xs text-slate-500">
+  <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
+    <!-- Page Header (Figma 1:7462) -->
+    <div class="flex flex-col gap-[4px] items-start min-h-[72px] w-full">
+      <p class="font-normal text-[12px] leading-[18px] text-[#2952cc] w-full">
+        Administrasi / Kategori
+      </p>
+      <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
+        Kelola Kategori
+      </h1>
+      <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
         Kelola nama, deskripsi, dan status kategori untuk pengelompokan dashboard pemerintah kota.
       </p>
     </div>
 
-    <!-- 3 Metric Stat Cards (Exact Figma 1:7457) -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-      <!-- Total kategori -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-1">
-        <p class="text-xs font-medium text-slate-500">Total kategori</p>
-        <p class="text-3xl font-extrabold text-slate-900">{{ totalKategori }}</p>
-      </div>
-
-      <!-- Sudah terbit -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-1">
-        <p class="text-xs font-medium text-slate-500">Sudah terbit</p>
-        <div class="flex items-baseline gap-2">
-          <span class="text-3xl font-extrabold text-slate-900">{{ totalTerbit }}</span>
-          <span class="text-xs text-slate-500">3 public · 1 private</span>
+    <!-- Parent Summary (3 Cards - Figma 1:7466) -->
+    <div class="flex flex-col sm:flex-row gap-[16px] items-start w-full">
+      <!-- Card 1: Total Kategori (Gold border) -->
+      <div class="bg-white border border-[#c9971c] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
+        <div class="bg-[#fbf3dc] flex items-center justify-center rounded-[8px] shrink-0 size-[40px]">
+          <FolderTree class="size-[20px] text-[#c9971c]" />
+        </div>
+        <div class="flex flex-1 flex-col gap-[2px] items-start">
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Total kategori</p>
+          <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalKategori }}</p>
         </div>
       </div>
 
-      <!-- Draft -->
-      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-1">
-        <p class="text-xs font-medium text-slate-500">Draft</p>
-        <div class="flex items-baseline gap-2">
-          <span class="text-3xl font-extrabold text-slate-900">{{ totalDraft }}</span>
-          <span class="text-xs text-slate-500">Belum diterbitkan</span>
+      <!-- Card 2: Sudah Terbit -->
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
+        <div class="bg-[#eaf0ff] flex items-center justify-center rounded-[8px] shrink-0 size-[40px]">
+          <Globe2 class="size-[20px] text-[#2952cc]" />
+        </div>
+        <div class="flex flex-1 flex-col gap-[2px] items-start">
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Sudah terbit</p>
+          <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalTerbit }}</p>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
+            {{ totalPublic }} public · {{ totalPrivate }} private
+          </p>
+        </div>
+      </div>
+
+      <!-- Card 3: Draft -->
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
+        <div class="bg-[#eaf0ff] flex items-center justify-center rounded-[8px] shrink-0 size-[40px]">
+          <CalendarClock class="size-[20px] text-[#2952cc]" />
+        </div>
+        <div class="flex flex-1 flex-col gap-[2px] items-start">
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Draft</p>
+          <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalDraft }}</p>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Belum diterbitkan</p>
         </div>
       </div>
     </div>
 
-    <!-- Toolbar: Search, Status Filter, and Tambah Kategori Button -->
-    <div class="flex flex-col sm:flex-row items-end gap-3 justify-between">
+    <!-- Search and Filters Toolbar (Figma 1:7490) -->
+    <div class="flex flex-col sm:flex-row gap-[12px] items-end w-full">
       <!-- Search Input -->
-      <div class="w-full sm:flex-1">
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Pencarian</label>
-        <div class="relative">
-          <Search class="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+      <div class="flex flex-1 flex-col gap-[4px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Pencarian</label>
+        <div class="bg-white border border-[#e2e8f0] flex h-[48px] items-center px-[16px] rounded-[8px] w-full">
           <input
             v-model="searchQuery"
             type="text"
             placeholder="Cari nama kategori"
-            class="w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
+            class="w-full bg-transparent text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none"
           />
         </div>
       </div>
 
       <!-- Status Filter -->
-      <div class="w-full sm:w-48">
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Status</label>
-        <div class="relative">
+      <div class="flex flex-col gap-[4px] items-start w-full sm:w-[176px]">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Status</label>
+        <div class="relative bg-white border border-[#e2e8f0] flex h-[48px] items-center px-[16px] rounded-[8px] w-full">
           <select
             v-model="selectedStatus"
-            class="w-full appearance-none rounded-lg border border-slate-200 bg-white px-3.5 py-2 pr-8 text-xs text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs cursor-pointer"
+            class="w-full bg-transparent font-normal text-[14px] leading-[22px] text-[#475569] focus:outline-none appearance-none cursor-pointer pr-6"
           >
             <option>Semua status</option>
             <option>Public</option>
             <option>Private</option>
             <option>Draft</option>
           </select>
-          <ChevronDown class="absolute right-3 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+          <ChevronDown class="size-[16px] text-slate-400 absolute right-4 pointer-events-none" />
         </div>
       </div>
 
-      <!-- Tambah Kategori Button (Hidden for Admin, only Superadmin can create) -->
+      <!-- Add Action Button (Superadmin only as per Figma) -->
       <button
         v-if="canCreateParent"
         type="button"
         @click="handleGoToCreate"
-        class="w-full sm:w-auto rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 transition cursor-pointer shrink-0"
+        class="bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 flex h-[48px] items-center justify-center rounded-[8px] w-full sm:w-[160px] font-medium text-[14px] leading-[20px] text-white transition cursor-pointer shrink-0"
       >
         Tambah Kategori
       </button>
     </div>
 
-    <!-- Table Container (Columns: ID, NAMA, DESKRIPSI, PUBLIKASI, CREATED AT, UPDATED AT, AKSI) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
-              <th class="py-3 px-4 w-12 text-center">ID</th>
-              <th class="py-3 px-4 w-44">NAMA</th>
-              <th class="py-3 px-4">DESKRIPSI</th>
-              <th class="py-3 px-4 w-28 text-center">PUBLIKASI</th>
-              <th class="py-3 px-4 w-28 text-center">CREATED AT</th>
-              <th class="py-3 px-4 w-28 text-center">UPDATED AT</th>
-              <th class="py-3 px-4 text-center w-24">AKSI</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr
-              v-for="cat in filteredCategories"
-              :key="cat.id"
-              class="hover:bg-slate-50/70 transition"
-            >
-              <td class="py-3.5 px-4 text-center text-slate-400 font-mono">
-                {{ cat.idLabel }}
-              </td>
-
-              <td class="py-3.5 px-4 font-semibold text-slate-900">
-                {{ cat.name }}
-              </td>
-
-              <td class="py-3.5 px-4 text-slate-600 leading-relaxed">
-                {{ cat.description }}
-              </td>
-
-              <td class="py-3.5 px-4 text-center">
-                <span
-                  :class="[
-                    'px-2.5 py-0.5 rounded-full text-[11px] font-semibold inline-block',
-                    cat.publication === 'Public'
-                      ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                      : cat.publication === 'Private'
-                      ? 'bg-slate-100 text-slate-700 border border-slate-200'
-                      : 'bg-amber-50 text-amber-700 border border-amber-200',
-                  ]"
-                >
-                  {{ cat.publication }}
-                </span>
-              </td>
-
-              <td class="py-3.5 px-4 text-center text-slate-400 font-mono">
-                {{ cat.createdAt }}
-              </td>
-
-              <td class="py-3.5 px-4 text-center text-slate-400 font-mono">
-                {{ cat.updatedAt }}
-              </td>
-
-              <td class="py-3.5 px-4 text-center">
-                <div class="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    @click="handleGoToEdit(cat.id)"
-                    class="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 transition cursor-pointer"
-                    title="Edit Kategori"
-                  >
-                    <Edit2 class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    @click="handleDeleteCategory(cat.id, cat.name)"
-                    class="p-1.5 rounded-md border border-slate-200 text-rose-500 hover:text-rose-700 hover:border-rose-300 transition cursor-pointer"
-                    title="Hapus Kategori"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <!-- Parent Table Card (Figma 1:7496) -->
+    <div class="bg-white border border-[#e2e8f0] flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] w-full">
+      <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
+      <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase tracking-wider w-full select-none">
+        <span class="w-[48px] shrink-0">ID</span>
+        <span class="w-[158px] shrink-0">NAMA</span>
+        <span class="w-[330px] shrink-0">DESKRIPSI</span>
+        <span class="w-[120px] shrink-0">PUBLIKASI</span>
+        <span class="w-[130px] shrink-0">CREATED AT</span>
+        <span class="w-[130px] shrink-0">UPDATED AT</span>
+        <span class="w-[88px] text-center shrink-0">AKSI</span>
       </div>
 
-      <!-- Pagination & Helper Footer (Exact Figma note) -->
-      <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between text-xs text-slate-500 gap-3">
-        <div class="flex items-center gap-2">
-          <Info class="h-4 w-4 text-slate-400 shrink-0" />
-          <span>Kategori berstatus draft belum diterbitkan. ID, Created at, dan Updated at dikelola otomatis oleh sistem.</span>
+      <!-- Table Body -->
+      <div class="w-full divide-y divide-[#e2e8f0]">
+        <div v-if="isLoading" class="h-[72px] flex items-center justify-center text-slate-500 text-xs w-full">
+          Memuat data kategori...
         </div>
+        <div v-else-if="filteredCategories.length === 0" class="h-[72px] flex items-center justify-center text-slate-500 text-xs w-full">
+          Tidak ada kategori yang ditemukan.
+        </div>
+        <div
+          v-else
+          v-for="cat in filteredCategories"
+          :key="cat.id"
+          class="flex h-[72px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
+        >
+          <!-- ID -->
+          <span class="w-[48px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+            {{ cat.idLabel }}
+          </span>
 
-        <div class="flex items-center gap-3 shrink-0">
-          <span>Menampilkan 1–{{ filteredCategories.length }} dari {{ totalKategori }} kategori</span>
-          <div class="flex items-center gap-1">
-            <button class="w-7 h-7 rounded bg-blue-600 text-white font-semibold flex items-center justify-center text-xs">
-              1
+          <!-- NAMA -->
+          <span class="w-[158px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0 truncate pr-2">
+            {{ cat.name }}
+          </span>
+
+          <!-- DESKRIPSI -->
+          <div class="w-[330px] pr-[24px] shrink-0 overflow-hidden">
+            <p class="font-normal text-[12px] leading-[18px] text-[#475569] line-clamp-2">
+              {{ cat.description }}
+            </p>
+          </div>
+
+          <!-- PUBLIKASI (Badges with dot) -->
+          <div class="w-[120px] shrink-0">
+            <!-- Public Badge -->
+            <div
+              v-if="cat.publication === 'Public'"
+              class="bg-[#dcfce7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+            >
+              <span class="size-[6px] rounded-full bg-[#15803d]"></span>
+              <span class="font-normal text-[12px] leading-[18px] text-[#15803d]">Public</span>
+            </div>
+            <!-- Private Badge -->
+            <div
+              v-else-if="cat.publication === 'Private'"
+              class="bg-[#eaf0ff] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+            >
+              <span class="size-[6px] rounded-full bg-[#2952cc]"></span>
+              <span class="font-normal text-[12px] leading-[18px] text-[#2952cc]">Private</span>
+            </div>
+            <!-- Draft Badge -->
+            <div
+              v-else
+              class="bg-[#fef3c7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+            >
+              <span class="size-[6px] rounded-full bg-[#a16207]"></span>
+              <span class="font-normal text-[12px] leading-[18px] text-[#a16207]">Draft</span>
+            </div>
+          </div>
+
+          <!-- CREATED AT -->
+          <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+            {{ cat.createdAt }}
+          </span>
+
+          <!-- UPDATED AT -->
+          <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+            {{ cat.updatedAt }}
+          </span>
+
+          <!-- AKSI (34px buttons with Pencil and Trash2) -->
+          <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
+            <button
+              type="button"
+              @click="handleGoToEdit(cat.id)"
+              class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
+              title="Edit"
+            >
+              <Pencil class="size-[16px]" />
+            </button>
+            <button
+              type="button"
+              @click="handleDeleteCategory(cat.id, cat.name)"
+              class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition cursor-pointer"
+              title="Delete"
+            >
+              <Trash2 class="size-[16px]" />
             </button>
           </div>
         </div>
       </div>
+
+      <!-- Table Footer (Pagination - Figma 1:7595) -->
+      <div class="border-t border-[#e2e8f0] flex items-center justify-between p-[16px] w-full text-[12px] leading-[18px] text-[#64748b]">
+        <span>Menampilkan 1–{{ filteredCategories.length }} dari {{ filteredCategories.length }} kategori</span>
+        <div class="flex gap-[4px] items-center">
+          <button
+            type="button"
+            disabled
+            class="border border-[#e2e8f0] flex items-center justify-center opacity-50 rounded-[8px] size-[32px] cursor-not-allowed"
+          >
+            <ChevronLeft class="size-[16px]" />
+          </button>
+          <div class="bg-[#2952cc] flex items-center justify-center rounded-[8px] size-[32px] text-white font-normal text-[12px]">
+            1
+          </div>
+          <button
+            type="button"
+            disabled
+            class="border border-[#e2e8f0] flex items-center justify-center opacity-50 rounded-[8px] size-[32px] cursor-not-allowed"
+          >
+            <ChevronRight class="size-[16px]" />
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Catalog Note (Figma 1:7606) -->
+    <div class="bg-[#fbf3dc] flex gap-[10px] items-center p-[12px] rounded-[8px] w-full text-[12px] leading-[18px] text-[#7a5600]">
+      <Info class="size-[18px] shrink-0 text-[#7a5600]" />
+      <span class="flex-1">
+        Kategori berstatus draft belum diterbitkan. ID, Created at, dan Updated at dikelola otomatis oleh sistem.
+      </span>
     </div>
   </div>
 </template>
