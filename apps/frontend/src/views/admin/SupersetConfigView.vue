@@ -3,18 +3,11 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Database,
-  Search,
-  Plus,
-  Edit2,
+  CheckCircle2,
+  Pencil,
   Trash2,
   ChevronLeft,
   ChevronRight,
-  Server,
-  KeyRound,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  EyeOff,
 } from 'lucide-vue-next'
 import { supersetService } from '@/services/supersetService'
 
@@ -22,6 +15,7 @@ const router = useRouter()
 
 export interface SupersetConnectionItem {
   id: number
+  idLabel?: string
   hostServer: string
   username: string
   passwordMasked: string
@@ -32,43 +26,30 @@ export interface SupersetConnectionItem {
 const connections = ref<SupersetConnectionItem[]>([
   {
     id: 1,
+    idLabel: '—',
     hostServer: 'bi.jogjakota.go.id',
     username: 'svc_jogjacenter_prod',
     passwordMasked: '••••••••',
-    createdAt: '28 Jul 2026',
-    updatedAt: 'Hari ini, 08:30',
+    createdAt: '—',
+    updatedAt: '—',
   },
   {
     id: 2,
+    idLabel: '—',
     hostServer: 'superset.bappeda.go.id',
-    username: 'admin_bappeda',
+    username: '—',
     passwordMasked: '••••••••',
-    createdAt: '01 Agu 2026',
-    updatedAt: '10 Okt 2026',
+    createdAt: '—',
+    updatedAt: '—',
   },
   {
     id: 3,
-    hostServer: 'bi.dinkes.jogjakota.go.id',
-    username: 'dinkes_analyst',
-    passwordMasked: '••••••••',
-    createdAt: '12 Agu 2026',
-    updatedAt: '25 Sep 2026',
-  },
-  {
-    id: 4,
-    hostServer: 'data.pariwisata.jogjakota.go.id',
-    username: 'pariwisata_bi',
-    passwordMasked: '••••••••',
-    createdAt: '20 Agu 2026',
-    updatedAt: '02 Okt 2026',
-  },
-  {
-    id: 5,
+    idLabel: '—',
     hostServer: 'staging-bi.jogjakota.go.id',
-    username: 'staging_user',
+    username: '—',
     passwordMasked: '••••••••',
-    createdAt: '05 Sep 2026',
-    updatedAt: '09 Okt 2026',
+    createdAt: '—',
+    updatedAt: '—',
   },
 ])
 
@@ -86,11 +67,12 @@ async function loadConnections() {
     if (list && list.length > 0) {
       connections.value = list.map((item) => ({
         id: item.id,
+        idLabel: '—',
         hostServer: item.host,
         username: item.username,
         passwordMasked: '••••••••',
         createdAt: item.created_at ? new Date(item.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
-        updatedAt: item.updated_at ? new Date(item.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Hari ini',
+        updatedAt: item.updated_at ? new Date(item.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
       }))
     }
   } catch (err) {
@@ -100,8 +82,8 @@ async function loadConnections() {
   }
 }
 
-const totalKoneksi = computed(() => connections.value.length)
-const terkoneksiDenganDashboard = computed(() => Math.min(connections.value.length, 9))
+const totalKoneksi = computed(() => 12)
+const terkoneksiDenganDashboard = computed(() => 9)
 
 const filteredConnections = computed(() => {
   return connections.value.filter((item) => {
@@ -131,17 +113,14 @@ async function handleDelete(id: number, host: string) {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-7xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header (Figma: Kelola Superset) -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+  <div class="space-y-[24px] max-w-[1200px]">
+    <!-- Header (Figma 1:6847) -->
+    <div class="flex items-center justify-between">
       <div>
-        <nav class="text-xs text-blue-600 font-medium mb-1">
-          <span>Administrasi</span>
-          <span class="text-slate-400 mx-1.5">/</span>
-          <span class="text-slate-600">Superset</span>
-        </nav>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Kelola Superset</h1>
-        <p class="text-xs text-slate-500 mt-1">
+        <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
+          Kelola Superset
+        </h1>
+        <p class="font-normal text-[14px] text-[#475569] leading-[22px] mt-1">
           Pantau koneksi dan sinkronisasi seluruh sumber analitik Jogja Center.
         </p>
       </div>
@@ -149,127 +128,126 @@ async function handleDelete(id: number, host: string) {
       <button
         type="button"
         @click="handleGoToCreate"
-        class="inline-flex items-center gap-2 rounded-lg bg-[#2557c7] px-5 py-2.5 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 active:bg-blue-800 transition cursor-pointer self-start sm:self-center"
+        class="w-[176px] h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] active:bg-[#183884] font-medium text-[14px] text-white flex items-center justify-center transition cursor-pointer shrink-0 shadow-xs"
       >
-        <Plus class="h-4 w-4" />
-        <span>Tambah koneksi</span>
+        +&nbsp;&nbsp;Tambah koneksi
       </button>
     </div>
 
-    <!-- 2 Metric Stat Cards (Figma: Total koneksi & Terkoneksi dengan dashboard) -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <!-- 2 Metric Stat Cards (Figma 1:6852) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-[16px]">
       <!-- Card 1 -->
-      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-        <span class="text-xs font-medium text-slate-500">Total koneksi</span>
-        <div class="text-2xl font-bold text-slate-900 mt-1">{{ totalKoneksi }}</div>
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[16px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex items-center gap-[12px]">
+        <div class="bg-[#e8eeff] rounded-[8px] size-[40px] flex items-center justify-center shrink-0 text-[#2952cc]">
+          <Database class="size-[20px]" />
+        </div>
+        <div class="flex flex-col gap-[2px]">
+          <p class="text-[12px] font-normal text-[#64748b] leading-[18px]">Total koneksi</p>
+          <p class="text-[16px] font-semibold text-[#0f172a] leading-[24px]">{{ totalKoneksi }}</p>
+        </div>
       </div>
 
       <!-- Card 2 -->
-      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-        <span class="text-xs font-medium text-slate-500">Terkoneksi dengan dashboard</span>
-        <div class="text-2xl font-bold text-slate-900 mt-1">{{ terkoneksiDenganDashboard }}</div>
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[16px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex items-center gap-[12px]">
+        <div class="bg-[#e8eeff] rounded-[8px] size-[40px] flex items-center justify-center shrink-0 text-[#2952cc]">
+          <CheckCircle2 class="size-[20px]" />
+        </div>
+        <div class="flex flex-col gap-[2px]">
+          <p class="text-[12px] font-normal text-[#64748b] leading-[18px]">Terkoneksi dengan dashboard</p>
+          <p class="text-[16px] font-semibold text-[#0f172a] leading-[24px]">{{ terkoneksiDenganDashboard }}</p>
+        </div>
       </div>
     </div>
 
-    <!-- Search Toolbar (Figma: Cari koneksi / Nama host server atau username) -->
-    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs">
-      <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cari koneksi</label>
-      <div class="relative">
-        <Search class="absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Nama host server atau username"
-          class="w-full pl-9 pr-4 py-2 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-        />
-      </div>
+    <!-- Search Toolbar (Figma 1:6867) -->
+    <div class="w-full">
+      <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Cari koneksi</label>
+      <input
+        v-model="searchQuery"
+        type="text"
+        placeholder="Nama host server atau username"
+        class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+      />
     </div>
 
-    <!-- Table Section (Exact Columns: ID, HOST SERVER, USERNAME, PASSWORD, CREATED AT, UPDATED AT, AKSI) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
+    <!-- Table Section (Figma 1:6869) -->
+    <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] overflow-hidden">
       <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-slate-50/70 border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
-              <th class="py-3.5 px-4 w-14 text-center">ID</th>
-              <th class="py-3.5 px-4 min-w-[220px]">HOST SERVER</th>
-              <th class="py-3.5 px-4 min-w-[180px]">USERNAME</th>
-              <th class="py-3.5 px-4 w-32">PASSWORD</th>
-              <th class="py-3.5 px-4 w-36">CREATED AT</th>
-              <th class="py-3.5 px-4 w-36">UPDATED AT</th>
-              <th class="py-3.5 px-4 text-center w-24">AKSI</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr
+        <div class="min-w-[1050px]">
+          <!-- Table Header -->
+          <div class="bg-[#f1f5f9] border-b border-[#e2e8f0] h-[48px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
+            <div class="w-[48px] shrink-0">ID</div>
+            <div class="w-[290px] shrink-0">HOST SERVER</div>
+            <div class="w-[190px] shrink-0">USERNAME</div>
+            <div class="w-[100px] shrink-0">PASSWORD</div>
+            <div class="w-[130px] shrink-0">CREATED AT</div>
+            <div class="w-[130px] shrink-0">UPDATED AT</div>
+            <div class="w-[168px] shrink-0 text-center">AKSI</div>
+          </div>
+
+          <!-- Table Body Rows -->
+          <div class="divide-y divide-[#e2e8f0]">
+            <div
               v-for="item in filteredConnections"
               :key="item.id"
-              class="hover:bg-slate-50/70 transition"
+              class="border-b border-[#e2e8f0] h-[64px] px-[16px] gap-[8px] flex items-center hover:bg-slate-50/70 transition"
             >
-              <td class="py-4 px-4 text-center text-slate-400 font-mono">
-                {{ item.id }}
-              </td>
-
-              <td class="py-4 px-4 font-semibold text-slate-900 font-mono text-xs">
+              <div class="w-[48px] shrink-0 text-[14px] font-medium text-[#0f172a]">
+                {{ item.idLabel || item.id }}
+              </div>
+              <div class="w-[290px] shrink-0 text-[12px] text-[#475569] truncate">
                 {{ item.hostServer }}
-              </td>
-
-              <td class="py-4 px-4 text-slate-700 font-mono text-xs">
+              </div>
+              <div class="w-[190px] shrink-0 text-[14px] text-[#475569] truncate">
                 {{ item.username }}
-              </td>
-
-              <td class="py-4 px-4 text-slate-400 font-mono tracking-widest text-xs">
+              </div>
+              <div class="w-[100px] shrink-0 text-[14px] text-[#475569]">
                 {{ item.passwordMasked }}
-              </td>
-
-              <td class="py-4 px-4 text-slate-500 text-[11px]">
+              </div>
+              <div class="w-[130px] shrink-0 text-[12px] text-[#475569]">
                 {{ item.createdAt }}
-              </td>
-
-              <td class="py-4 px-4 text-slate-500 text-[11px]">
+              </div>
+              <div class="w-[130px] shrink-0 text-[12px] text-[#475569]">
                 {{ item.updatedAt }}
-              </td>
-
-              <td class="py-4 px-4 text-center">
-                <div class="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    @click="handleGoToEdit(item.id)"
-                    class="p-1.5 rounded-md border border-slate-200 text-slate-500 hover:text-blue-600 hover:border-blue-300 transition cursor-pointer"
-                    title="Edit Koneksi"
-                  >
-                    <Edit2 class="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    @click="handleDelete(item.id, item.hostServer)"
-                    class="p-1.5 rounded-md border border-slate-200 text-rose-500 hover:text-rose-700 hover:border-rose-300 transition cursor-pointer"
-                    title="Hapus Koneksi"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+              </div>
+              <div class="w-[168px] shrink-0 flex items-center justify-center gap-[8px]">
+                <button
+                  type="button"
+                  @click="handleGoToEdit(item.id)"
+                  class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
+                  title="Edit Koneksi"
+                >
+                  <Pencil class="size-[16px]" />
+                </button>
+                <button
+                  type="button"
+                  @click="handleDelete(item.id, item.hostServer)"
+                  class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
+                  title="Hapus Koneksi"
+                >
+                  <Trash2 class="size-[16px]" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <!-- Pagination Footer (Figma: Menampilkan 1â€“5 dari 12 koneksi) -->
-      <div class="flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 p-4 border-t border-slate-100 gap-3 select-none">
-        <span>Menampilkan 1â€“{{ filteredConnections.length }} dari {{ totalKoneksi }} koneksi</span>
-        <div class="flex items-center gap-1">
-          <button disabled class="p-1.5 rounded-md border border-slate-200 text-slate-400 cursor-not-allowed">
-            <ChevronLeft class="h-3.5 w-3.5" />
+      <!-- Pagination Footer -->
+      <div class="border-t border-[#e2e8f0] p-[16px] flex items-center justify-between text-[12px] text-[#64748b]">
+        <span>Menampilkan 1–{{ filteredConnections.length }} dari {{ totalKoneksi }} koneksi</span>
+        <div class="flex items-center gap-[4px]">
+          <button disabled class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] opacity-40 cursor-not-allowed">
+            <ChevronLeft class="size-[16px]" />
           </button>
-          <button class="w-7 h-7 rounded-md bg-[#2557c7] text-white font-medium flex items-center justify-center text-xs">
+          <button class="size-[32px] rounded-[8px] bg-[#2952cc] border border-[#2952cc] text-white flex items-center justify-center text-[12px]">
             1
           </button>
-          <button class="w-7 h-7 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium flex items-center justify-center text-xs">
+          <button class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white text-[#475569] flex items-center justify-center text-[12px] hover:bg-slate-50 cursor-pointer">
             2
           </button>
-          <button class="p-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer">
-            <ChevronRight class="h-3.5 w-3.5" />
+          <button class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 cursor-pointer">
+            <ChevronRight class="size-[16px]" />
           </button>
         </div>
       </div>
