@@ -195,13 +195,32 @@ router.beforeEach((to, _from, next) => {
         return next({ path: '/login', query: { redirect: to.fullPath } })
     }
 
-    // 2. User role has read-only access limited strictly to login and monitoring dashboards (/dashboard*)
+    // 2. Unauthenticated users cannot access private dashboards
+    const privateDashboardSlugs = [
+        'okupansi-hotel',
+        'retribusi-wisata',
+        'audit-pajak-wisata',
+        'kerjasama-swasta',
+        'internal-dinas',
+        'farmasi-obat',
+        'anggaran',
+    ]
+    const pathLower = to.path.toLowerCase()
+    const isPrivateDashboardRoute =
+        to.path.startsWith('/dashboard') &&
+        privateDashboardSlugs.some((slug) => pathLower.includes(slug))
+
+    if (isPrivateDashboardRoute && !token) {
+        return next({ path: '/login', query: { redirect: to.fullPath } })
+    }
+
+    // 3. User role has read-only access limited strictly to login and monitoring dashboards (/dashboard*)
     // All /admin/* features are hidden & inaccessible
     if (isAdminRoute && role === 'User') {
         return next('/dashboard')
     }
 
-    // 3. Admin role:
+    // 4. Admin role:
     // Can access: /admin/parents (except create), /admin/dashboards, /admin/superset, /admin/logs
     // Forbidden: /admin/users, /admin/roles, /admin/preferences, /admin/parents/create
     if (isAdminRoute && role === 'Admin') {
@@ -215,7 +234,7 @@ router.beforeEach((to, _from, next) => {
         }
     }
 
-    // 4. Superadmin has full access to everything
+    // 5. Superadmin has full access to everything
     next()
 })
 
