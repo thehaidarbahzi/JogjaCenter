@@ -2,29 +2,47 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowLeft, ChevronDown } from 'lucide-vue-next'
+import { menuService, type VisibilityType } from '@/services/menuService'
 
 const router = useRouter()
 
 const form = ref({
   name: '',
   description: '',
-  publication: 'Draft',
+  publication: 'Public' as 'Public' | 'Private' | 'Draft',
 })
 
 const isLoading = ref(false)
+const errorMessage = ref('')
 
 function handleBack() {
   router.push('/admin/parents')
 }
 
-function handleSave() {
+async function handleSave() {
   if (!form.value.name.trim()) return
   isLoading.value = true
+  errorMessage.value = ''
 
-  setTimeout(() => {
-    isLoading.value = false
+  const visibilityMap: Record<'Public' | 'Private' | 'Draft', VisibilityType> = {
+    Public: 'public',
+    Private: 'private',
+    Draft: 'off',
+  }
+
+  try {
+    await menuService.create({
+      name: form.value.name.trim(),
+      description: form.value.description.trim(),
+      visibility: visibilityMap[form.value.publication] || 'public',
+    })
     router.push('/admin/parents')
-  }, 350)
+  } catch (err: any) {
+    console.error('Gagal membuat kategori:', err)
+    errorMessage.value = err.response?.data?.message || 'Gagal menyimpan kategori ke server.'
+  } finally {
+    isLoading.value = false
+  }
 }
 </script>
 
@@ -54,6 +72,11 @@ function handleSave() {
       </button>
     </div>
 
+    <!-- Error Alert -->
+    <div v-if="errorMessage" class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+      {{ errorMessage }}
+    </div>
+
     <!-- Form Container (Exact Figma 1:7439) -->
     <form @submit.prevent="handleSave" class="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-5">
       <!-- Nama -->
@@ -73,30 +96,70 @@ function handleSave() {
         <label class="block text-xs font-semibold text-slate-700 mb-1.5">Deskripsi</label>
         <textarea
           v-model="form.description"
-          rows="4"
-          maxlength="240"
+          rows="3"
           required
-          placeholder="Tuliskan deskripsi dan cakupan informasi kategori."
+          placeholder="Tulis deskripsi singkat mengenai kategori ini"
           class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs resize-none"
         ></textarea>
-        <p class="text-[11px] text-slate-400 mt-1">
-          Maksimal 240 karakter untuk ringkasan kategori.
-        </p>
       </div>
 
-      <!-- Publikasi -->
+      <!-- Publikasi (Radio Cards as per Figma 1:7439) -->
       <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Publikasi</label>
-        <div class="relative">
-          <select
-            v-model="form.publication"
-            class="w-full appearance-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 pr-8 text-xs text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs cursor-pointer"
+        <label class="block text-xs font-semibold text-slate-700 mb-2">Publikasi</label>
+        <div class="space-y-2">
+          <!-- Public -->
+          <label
+            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition"
+            :class="form.publication === 'Public' ? 'border-blue-600 bg-blue-50/20' : 'border-slate-200 hover:border-slate-300'"
           >
-            <option value="Draft">Draft</option>
-            <option value="Public">Public</option>
-            <option value="Private">Private</option>
-          </select>
-          <ChevronDown class="absolute right-3 top-3 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+            <input
+              type="radio"
+              name="publication"
+              value="Public"
+              v-model="form.publication"
+              class="mt-0.5 text-blue-600 focus:ring-blue-500"
+            />
+            <div>
+              <div class="text-xs font-semibold text-slate-900">Public</div>
+              <div class="text-[11px] text-slate-500">Dapat diakses oleh publik dan seluruh pengguna terdaftar</div>
+            </div>
+          </label>
+
+          <!-- Private -->
+          <label
+            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition"
+            :class="form.publication === 'Private' ? 'border-blue-600 bg-blue-50/20' : 'border-slate-200 hover:border-slate-300'"
+          >
+            <input
+              type="radio"
+              name="publication"
+              value="Private"
+              v-model="form.publication"
+              class="mt-0.5 text-blue-600 focus:ring-blue-500"
+            />
+            <div>
+              <div class="text-xs font-semibold text-slate-900">Private</div>
+              <div class="text-[11px] text-slate-500">Hanya dapat diakses oleh pengguna dengan hak akses internal</div>
+            </div>
+          </label>
+
+          <!-- Draft -->
+          <label
+            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition"
+            :class="form.publication === 'Draft' ? 'border-blue-600 bg-blue-50/20' : 'border-slate-200 hover:border-slate-300'"
+          >
+            <input
+              type="radio"
+              name="publication"
+              value="Draft"
+              v-model="form.publication"
+              class="mt-0.5 text-blue-600 focus:ring-blue-500"
+            />
+            <div>
+              <div class="text-xs font-semibold text-slate-900">Draft</div>
+              <div class="text-[11px] text-slate-500">Disembunyikan dari seluruh pengguna hingga dipublikasikan</div>
+            </div>
+          </label>
         </div>
       </div>
 
@@ -105,18 +168,17 @@ function handleSave() {
         <button
           type="button"
           @click="handleBack"
-          class="rounded-lg border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+          class="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
         >
           Batal
         </button>
-
         <button
           type="submit"
           :disabled="isLoading"
-          class="rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-5 py-2.5 text-xs font-semibold transition shadow-2xs cursor-pointer disabled:opacity-70"
+          class="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
         >
-          <span v-if="!isLoading">Tambah Kategori</span>
-          <span v-else>Menyimpan...</span>
+          <span v-if="isLoading">Menyimpan...</span>
+          <span v-else>Simpan Kategori</span>
         </button>
       </div>
     </form>
