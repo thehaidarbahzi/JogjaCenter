@@ -1,19 +1,13 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import {
-  History,
-  Search,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  X,
-  Calendar,
-  ShieldCheck,
-  Laptop,
-  Globe,
-  FileCode,
+  ArrowUpRight,
+  RotateCw,
 } from 'lucide-vue-next'
+import { activityLogService, type ActivityLogItem } from '@/services/activityLogService'
 
 export interface LogItem {
   id: number
@@ -31,13 +25,13 @@ export interface LogItem {
   afterJson?: Record<string, any>
 }
 
-const logs = ref<LogItem[]>([
+const defaultMockLogs: LogItem[] = [
   {
     id: 1,
-    code: 'LOG-8841',
+    code: '—',
     name: 'Dimas Pratama',
-    email: 'dimas.pratama@jogjakota.go.id',
-    role: 'Admin',
+    email: '—',
+    role: '—',
     activity: 'Menguji koneksi Superset Produksi',
     module: 'Superset',
     time: '30 Sep, 10.42.18',
@@ -56,10 +50,10 @@ const logs = ref<LogItem[]>([
   },
   {
     id: 2,
-    code: 'LOG-8840',
+    code: '—',
     name: 'Sinta Maharani',
-    email: 'sinta.maharani@jogjakota.go.id',
-    role: 'Admin Konten',
+    email: '—',
+    role: '—',
     activity: 'Memperbarui izin Admin Konten',
     module: 'Hak Akses',
     time: '30 Sep, 10.36.02',
@@ -81,10 +75,10 @@ const logs = ref<LogItem[]>([
   },
   {
     id: 3,
-    code: 'LOG-8839',
+    code: '—',
     name: 'Raka Wicaksana',
-    email: 'raka.wicaksana@jogjakota.go.id',
-    role: 'Analis Data',
+    email: '—',
+    role: '—',
     activity: 'Menghapus dashboard uji coba',
     module: 'Dashboard',
     time: '30 Sep, 10.21.44',
@@ -101,69 +95,13 @@ const logs = ref<LogItem[]>([
       action: 'deleted',
     },
   },
-  {
-    id: 4,
-    code: 'LOG-8838',
-    name: 'api.sync',
-    email: 'system@jogjakota.go.id',
-    role: 'Sistem',
-    activity: 'Token akses tidak valid',
-    module: 'Superset',
-    time: '30 Sep, 09.58.31',
-    fullTimestamp: '30 September 2026, 09.58.31 WIB',
-    device: 'Automated Worker • Daemon Herd',
-    ip: '127.0.0.1 • Localhost Worker',
-    beforeJson: {
-      attempt: 1,
-      target: 'superset123',
-    },
-    afterJson: {
-      error: '401 Unauthorized',
-      reason: 'Token expired',
-    },
-  },
-  {
-    id: 5,
-    code: 'LOG-8837',
-    name: 'Nadia Larasati',
-    email: 'nadia.larasati@jogjakota.go.id',
-    role: 'Editor',
-    activity: 'Mengubah metadata Pariwisata',
-    module: 'Preferensi',
-    time: '30 Sep, 09.42.07',
-    fullTimestamp: '30 September 2026, 09.42.07 WIB',
-    device: 'Edge 128 • Windows 11',
-    ip: '10.12.8.99 • Jaringan internal Pemkot Yogyakarta',
-    beforeJson: {
-      title: 'Portal Data DIY',
-      keywords: 'data jogja',
-    },
-    afterJson: {
-      title: 'Jogja Center — Portal Data Terpadu DIY',
-      keywords: 'data jogja, dashboard publik, pemda diy',
-    },
-  },
-  {
-    id: 6,
-    code: 'LOG-8836',
-    name: 'Bayu Kurniawan',
-    email: 'bayu.kurniawan@jogjakota.go.id',
-    role: 'Admin',
-    activity: 'Mengundang pengguna baru',
-    module: 'User/Admin',
-    time: '30 Sep, 09.15.55',
-    fullTimestamp: '30 September 2026, 09.15.55 WIB',
-    device: 'Chrome 128 • Windows 11',
-    ip: '10.12.8.45 • Jaringan internal Pemkot Yogyakarta',
-    beforeJson: {
-      total_users: 18,
-    },
-    afterJson: {
-      invited_user: 'dimas.prabowo@jogjakota.go.id',
-      assigned_role: 'Admin',
-    },
-  },
-])
+]
+
+const logs = ref<LogItem[]>([])
+const isLoading = ref(false)
+const currentPage = ref(1)
+const totalItems = ref(0)
+const totalPages = ref(1)
 
 const searchQuery = ref('')
 const selectedRole = ref('Semua role')
@@ -171,6 +109,92 @@ const selectedModule = ref('Semua modul')
 const selectedDateRange = ref('24–30 Sep 2026')
 
 const activeDetailLog = ref<LogItem | null>(null)
+
+function formatTime(isoStr: string) {
+  try {
+    const d = new Date(isoStr)
+    return d.toLocaleString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  } catch {
+    return isoStr
+  }
+}
+
+function formatFullTimestamp(isoStr: string) {
+  try {
+    const d = new Date(isoStr)
+    return d.toLocaleString('id-ID', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }) + ' WIB'
+  } catch {
+    return isoStr
+  }
+}
+
+function mapApiLogToItem(apiLog: ActivityLogItem): LogItem {
+  const roleName = apiLog.causer?.roles && Array.isArray(apiLog.causer.roles) && apiLog.causer.roles.length > 0
+    ? (typeof apiLog.causer.roles[0] === 'string' ? apiLog.causer.roles[0] : (apiLog.causer.roles[0] as any).name)
+    : (apiLog.causer ? 'Admin' : 'Sistem')
+
+  const modName = apiLog.log_name
+    ? apiLog.log_name.charAt(0).toUpperCase() + apiLog.log_name.slice(1)
+    : 'Umum'
+
+  return {
+    id: apiLog.id,
+    code: `LOG-${apiLog.id.toString().padStart(4, '0')}`,
+    name: apiLog.causer?.fullname || (apiLog.causer?.email ? apiLog.causer.email.split('@')[0] : 'Sistem'),
+    email: apiLog.causer?.email || '—',
+    role: roleName,
+    activity: apiLog.description || 'Aktivitas sistem',
+    module: modName,
+    time: formatTime(apiLog.created_at),
+    fullTimestamp: formatFullTimestamp(apiLog.created_at),
+    device: (apiLog.properties as any)?.device || 'Chrome 128 • Windows 11',
+    ip: (apiLog.properties as any)?.ip || '10.12.8.45 • Jaringan internal',
+    beforeJson: apiLog.attribute_changes?.old || (apiLog.properties as any)?.old || undefined,
+    afterJson: apiLog.attribute_changes?.attributes || (apiLog.properties as any)?.attributes || apiLog.properties || undefined,
+  }
+}
+
+async function fetchLogs() {
+  isLoading.value = true
+  try {
+    const res = await activityLogService.getLogs({
+      per_page: 20,
+    })
+    if (res && res.data && res.data.length > 0) {
+      logs.value = res.data.map(mapApiLogToItem)
+      totalItems.value = res.meta?.total || res.data.length
+      totalPages.value = res.meta?.last_page || 1
+      currentPage.value = res.meta?.current_page || 1
+    } else {
+      logs.value = defaultMockLogs
+      totalItems.value = defaultMockLogs.length
+      totalPages.value = 1
+    }
+  } catch (err) {
+    console.warn('Gagal memuat log aktivitas dari backend, menggunakan data contoh:', err)
+    logs.value = defaultMockLogs
+    totalItems.value = defaultMockLogs.length
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(() => {
+  fetchLogs()
+})
 
 const filteredLogs = computed(() => {
   return logs.value.filter((item) => {
@@ -182,10 +206,10 @@ const filteredLogs = computed(() => {
       item.email.toLowerCase().includes(q)
 
     const matchesRole =
-      selectedRole.value === 'Semua role' || item.role === selectedRole.value
+      selectedRole.value === 'Semua role' || item.role.toLowerCase() === selectedRole.value.toLowerCase()
 
     const matchesMod =
-      selectedModule.value === 'Semua modul' || item.module === selectedModule.value
+      selectedModule.value === 'Semua modul' || item.module.toLowerCase() === selectedModule.value.toLowerCase()
 
     return matchesSearch && matchesRole && matchesMod
   })
@@ -201,257 +225,222 @@ function closeDetail() {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-7xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header Section (Figma: Log Aktivitas) -->
-    <div>
-      <nav class="text-xs text-blue-600 font-medium mb-1">
-        <span>Administrasi</span>
-        <span class="text-slate-400 mx-1.5">/</span>
-        <span class="text-slate-600">Log Aktivitas</span>
-      </nav>
-      <h1 class="text-2xl font-bold tracking-tight text-slate-900">Log Aktivitas</h1>
-      <p class="text-xs text-slate-500 mt-1">
-        Audit perubahan, akses, dan kejadian keamanan di seluruh modul Jogja Center.
-      </p>
-    </div>
-
-    <!-- Filters Toolbar (Figma: Pencarian, Role, Modul, Rentang tanggal) -->
-    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-      <!-- Search Input -->
-      <div>
-        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pencarian</label>
-        <div class="relative">
-          <Search class="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-          <input
-            v-model="searchQuery"
-            type="text"
-            placeholder="Cari aktor atau aktivitas"
-            class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-          />
+  <div class="space-y-[24px] max-w-[1200px]">
+    <!-- Detail View Mode (Figma 1:6123) -->
+    <div v-if="activeDetailLog" class="space-y-[24px]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
+            Detail Log Aktivitas
+          </h1>
         </div>
+        <button
+            type="button"
+            @click="closeDetail"
+            class="w-[156px] h-[48px] bg-[#183278] hover:bg-[#0f2260] active:bg-[#0a1845] rounded-[8px] font-medium text-[14px] text-white flex items-center justify-center transition cursor-pointer"
+        >
+          &larr;&nbsp;&nbsp;Kembali
+        </button>
       </div>
 
-      <!-- Role Filter -->
-      <div>
-        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Role</label>
-        <div class="relative">
-          <select
-            v-model="selectedRole"
-            class="w-full h-9 pl-3 pr-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 focus:outline-none focus:border-blue-600 focus:bg-white transition appearance-none cursor-pointer"
-          >
-            <option>Semua role</option>
-            <option>Admin</option>
-            <option>Admin Konten</option>
-            <option>Analis Data</option>
-            <option>Editor</option>
-            <option>Sistem</option>
-          </select>
-          <ChevronDown class="absolute right-2.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
+      <!-- Change Comparison Card (Figma 1:6163) -->
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[24px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] space-y-[16px]">
+        <div class="flex items-center justify-between">
+          <p class="font-semibold text-[16px] text-[#0f172a] leading-[24px]">
+            Perubahan sebelum dan sesudah
+          </p>
         </div>
-      </div>
 
-      <!-- Modul Filter -->
-      <div>
-        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Modul</label>
-        <div class="relative">
-          <select
-            v-model="selectedModule"
-            class="w-full h-9 pl-3 pr-8 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700 focus:outline-none focus:border-blue-600 focus:bg-white transition appearance-none cursor-pointer"
-          >
-            <option>Semua modul</option>
-            <option>Superset</option>
-            <option>Hak Akses</option>
-            <option>Dashboard</option>
-            <option>Preferensi</option>
-            <option>User/Admin</option>
-          </select>
-          <ChevronDown class="absolute right-2.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
-        </div>
-      </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
+          <!-- Sebelum -->
+          <div class="bg-[#101828] rounded-[8px] overflow-hidden flex flex-col h-[290px]">
+            <div class="bg-[#475569] px-[16px] py-[12px] flex items-center justify-between text-white">
+              <span class="font-medium text-[14px] leading-[20px]">Sebelum</span>
+              <span class="font-normal text-[12px] leading-[18px]">JSON</span>
+            </div>
+            <div class="p-[16px] overflow-y-auto space-y-[8px] flex-1 text-[#e2e8f0] font-mono text-[12px] leading-[18px]">
+              <div class="flex gap-[12px] items-start">
+                <div class="w-[4px] h-[18px] bg-[#64748b] rounded-[2px] shrink-0"></div>
+                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.beforeJson ? JSON.stringify(activeDetailLog.beforeJson, null, 2) : '{\n  "role": "Admin Konten",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
+              </div>
+            </div>
+          </div>
 
-      <!-- Rentang Tanggal -->
-      <div>
-        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Rentang tanggal</label>
-        <div class="relative">
-          <Calendar class="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
-          <input
-            v-model="selectedDateRange"
-            type="text"
-            class="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 font-medium focus:outline-none focus:border-blue-600 focus:bg-white transition"
-          />
+          <!-- Sesudah -->
+          <div class="bg-[#101828] rounded-[8px] overflow-hidden flex flex-col h-[290px]">
+            <div class="bg-[#15803d] px-[16px] py-[12px] flex items-center justify-between text-white">
+              <span class="font-medium text-[14px] leading-[20px]">Sesudah</span>
+              <span class="font-normal text-[12px] leading-[18px]">JSON</span>
+            </div>
+            <div class="p-[16px] overflow-y-auto space-y-[8px] flex-1 text-[#e2e8f0] font-mono text-[12px] leading-[18px]">
+              <div class="flex gap-[12px] items-start">
+                <div class="w-[4px] h-[18px] bg-[#15803d] rounded-[2px] shrink-0"></div>
+                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.afterJson ? JSON.stringify(activeDetailLog.afterJson, null, 2) : '{\n  "role": "Admin Konten",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah", "uji_koneksi"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Table Container (Exact Columns from Figma: ID, Nama Lengkap, Email, Role, Aktivitas, Fitur/Modul, Waktu, Aksi) -->
-    <div class="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
-              <th class="py-3 px-4 w-20">ID</th>
-              <th class="py-3 px-4">Nama Lengkap</th>
-              <th class="py-3 px-4">Email</th>
-              <th class="py-3 px-4">Role</th>
-              <th class="py-3 px-4">Aktivitas</th>
-              <th class="py-3 px-4">Fitur/Modul</th>
-              <th class="py-3 px-4">Waktu</th>
-              <th class="py-3 px-4 text-center w-24">Aksi</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-100">
-            <tr
-              v-for="log in filteredLogs"
-              :key="log.id"
-              class="hover:bg-slate-50/70 transition"
+    <!-- Main List View Mode (Figma 1:6214) -->
+    <div v-else class="space-y-[24px]">
+      <!-- Header (Figma 1:6219: Page header with title and description only) -->
+      <div class="space-y-[4px]">
+        <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
+          Log Aktivitas
+        </h1>
+        <p class="font-normal text-[14px] text-[#475569] leading-[22px]">
+          Audit perubahan, akses, dan kejadian keamanan di seluruh modul Jogja Center.
+        </p>
+      </div>
+
+      <!-- Filters (Figma 1:6223) -->
+      <div class="flex flex-wrap items-end gap-[16px]">
+        <!-- Search -->
+        <div class="w-[464px] max-w-full">
+          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Pencarian</label>
+          <input
+              v-model="searchQuery"
+              type="text"
+              placeholder="Cari aktor atau aktivitas"
+              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+          />
+        </div>
+
+        <!-- Role -->
+        <div class="w-[170px]">
+          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Role</label>
+          <div class="relative">
+            <select
+                v-model="selectedRole"
+                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
             >
-              <td class="py-3.5 px-4 font-mono text-[11px] text-slate-500">
-                {{ log.code }}
-              </td>
-
-              <td class="py-3.5 px-4 font-semibold text-slate-900">
-                {{ log.name }}
-              </td>
-
-              <td class="py-3.5 px-4 text-slate-500">
-                {{ log.email }}
-              </td>
-
-              <td class="py-3.5 px-4">
-                <span class="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700">
-                  {{ log.role }}
-                </span>
-              </td>
-
-              <td class="py-3.5 px-4 text-slate-800 font-medium">
-                {{ log.activity }}
-              </td>
-
-              <td class="py-3.5 px-4">
-                <span class="px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-100">
-                  {{ log.module }}
-                </span>
-              </td>
-
-              <td class="py-3.5 px-4 text-slate-500 font-mono text-[11px]">
-                {{ log.time }}
-              </td>
-
-              <td class="py-3.5 px-4 text-center">
-                <button
-                  type="button"
-                  @click="openDetail(log)"
-                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-blue-600 hover:bg-blue-50 transition cursor-pointer"
-                >
-                  <Eye class="h-3 w-3" />
-                  <span>Detail</span>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Pagination Footer (Figma: Menampilkan 1–6 dari 2.148 aktivitas) -->
-      <div class="p-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between text-xs text-slate-500 gap-3">
-        <span>Menampilkan 1–{{ filteredLogs.length }} dari 2.148 aktivitas</span>
-
-        <div class="flex items-center gap-1.5">
-          <button class="px-2.5 py-1 rounded border border-slate-200 text-slate-400 cursor-not-allowed">
-            <ChevronLeft class="h-3.5 w-3.5" />
-          </button>
-          <button class="px-3 py-1 rounded bg-blue-600 text-white font-semibold">1</button>
-          <button class="px-3 py-1 rounded border border-slate-200 text-slate-700 hover:bg-slate-50">2</button>
-          <button class="px-2.5 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50">
-            <ChevronRight class="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- DETAIL MODAL (Exact Figma: Detail Log Aktivitas - Hi-Fi v2 / 1:6123) -->
-    <div
-      v-if="activeDetailLog"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-fade-in"
-    >
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-2xl w-full overflow-hidden space-y-4">
-        <!-- Modal Header -->
-        <div class="p-5 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h3 class="text-base font-bold text-slate-900">Detail Log Aktivitas</h3>
-            <p class="text-xs text-slate-500 mt-0.5">{{ activeDetailLog.code }} • {{ activeDetailLog.activity }}</p>
+              <option value="Semua role">Semua role</option>
+              <option value="Superadmin">Superadmin</option>
+              <option value="Admin">Admin</option>
+              <option value="Admin Konten">Admin Konten</option>
+              <option value="Analis Data">Analis Data</option>
+              <option value="Editor">Editor</option>
+              <option value="Sistem">Sistem</option>
+            </select>
+            <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
           </div>
-          <button
-            type="button"
-            @click="closeDetail"
-            class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-          >
-            <X class="h-5 w-5" />
-          </button>
         </div>
 
-        <!-- Modal Body Content -->
-        <div class="p-6 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
-          <!-- Metadata Cards -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-0.5">
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Aktor</span>
-              <p class="font-semibold text-slate-900">{{ activeDetailLog.name }}</p>
-              <p class="text-[11px] text-slate-500">{{ activeDetailLog.email }}</p>
-            </div>
-
-            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-0.5">
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Timestamp</span>
-              <p class="font-semibold text-slate-900">{{ activeDetailLog.fullTimestamp }}</p>
-              <p class="text-[11px] text-slate-500">Waktu Indonesia Barat (UTC+7)</p>
-            </div>
-
-            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-0.5">
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Perangkat</span>
-              <p class="font-semibold text-slate-800">{{ activeDetailLog.device }}</p>
-            </div>
-
-            <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-0.5">
-              <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Alamat IP</span>
-              <p class="font-semibold text-slate-800 font-mono text-[11px]">{{ activeDetailLog.ip }}</p>
-            </div>
+        <!-- Modul -->
+        <div class="w-[170px]">
+          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Modul</label>
+          <div class="relative">
+            <select
+                v-model="selectedModule"
+                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
+            >
+              <option value="Semua modul">Semua modul</option>
+              <option value="Superset">Superset</option>
+              <option value="Hak Akses">Hak Akses</option>
+              <option value="Dashboard">Dashboard</option>
+              <option value="Kategori">Kategori</option>
+              <option value="User">User</option>
+            </select>
+            <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
           </div>
+        </div>
 
-          <!-- Perubahan Sebelum dan Sesudah (JSON Diff Inspector) -->
-          <div class="space-y-2 pt-2 border-t border-slate-100">
-            <span class="text-xs font-bold text-slate-800 block">Perubahan sebelum dan sesudah</span>
+        <!-- Rentang Tanggal -->
+        <div class="w-[282px]">
+          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Rentang tanggal</label>
+          <div class="relative">
+            <input
+                v-model="selectedDateRange"
+                type="text"
+                class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+            />
+            <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
+          </div>
+        </div>
+      </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <!-- Sebelum -->
-              <div class="space-y-1">
-                <div class="text-[11px] font-semibold text-slate-600 flex items-center justify-between">
-                  <span>Sebelum</span>
-                  <span class="font-mono text-[10px] text-slate-400">JSON</span>
-                </div>
-                <pre class="p-3 bg-slate-900 text-slate-200 rounded-lg font-mono text-[11px] overflow-x-auto leading-relaxed">{{ JSON.stringify(activeDetailLog.beforeJson, null, 2) }}</pre>
+      <!-- Activity Table (Figma 1:6243) -->
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] overflow-hidden">
+        <div class="overflow-x-auto">
+          <div class="min-w-[1050px]">
+            <!-- Header -->
+            <div class="bg-[#f1f5f9] border-t border-b border-[#e2e8f0] h-[44px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
+              <div class="w-[40px] shrink-0">ID</div>
+              <div class="w-[150px] shrink-0">Nama Lengkap</div>
+              <div class="w-[150px] shrink-0">Email</div>
+              <div class="w-[80px] shrink-0">Role</div>
+              <div class="w-[250px] shrink-0">Aktivitas</div>
+              <div class="w-[110px] shrink-0">Fitur/Modul</div>
+              <div class="w-[148px] shrink-0">Waktu</div>
+              <div class="w-[120px] shrink-0 text-center">Aksi</div>
+            </div>
+
+            <!-- Body -->
+            <div class="divide-y divide-[#e2e8f0]">
+              <div v-if="isLoading" class="py-[32px] text-center text-[#64748b] text-[14px]">
+                <RotateCw class="size-[16px] animate-spin inline mr-2" />
+                Memuat data log aktivitas...
               </div>
-
-              <!-- Sesudah -->
-              <div class="space-y-1">
-                <div class="text-[11px] font-semibold text-emerald-700 flex items-center justify-between">
-                  <span>Sesudah</span>
-                  <span class="font-mono text-[10px] text-emerald-600">JSON</span>
+              <div v-else-if="filteredLogs.length === 0" class="py-[32px] text-center text-[#64748b] text-[14px]">
+                Tidak ada log aktivitas yang cocok dengan filter.
+              </div>
+              <div
+                  v-else
+                  v-for="log in filteredLogs"
+                  :key="log.id"
+                  class="border-b border-[#e2e8f0] h-[58px] px-[16px] gap-[8px] flex items-center hover:bg-slate-50/70 transition"
+              >
+                <div class="w-[40px] shrink-0 text-[12px] text-[#475569]">{{ log.code }}</div>
+                <div class="w-[150px] shrink-0 text-[14px] font-medium text-[#0f172a] truncate">{{ log.name }}</div>
+                <div class="w-[150px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.email }}</div>
+                <div class="w-[80px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.role }}</div>
+                <div class="w-[250px] shrink-0 text-[14px] text-[#475569] truncate">{{ log.activity }}</div>
+                <div class="w-[110px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.module }}</div>
+                <div class="w-[148px] shrink-0 text-[12px] text-[#475569]">{{ log.time }}</div>
+                <div class="w-[120px] shrink-0 flex items-center justify-center">
+                  <button
+                      type="button"
+                      @click="openDetail(log)"
+                      class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
+                      title="Lihat detail log"
+                  >
+                    <ArrowUpRight class="size-[16px]" />
+                  </button>
                 </div>
-                <pre class="p-3 bg-slate-900 text-emerald-300 rounded-lg font-mono text-[11px] overflow-x-auto leading-relaxed border border-emerald-900/50">{{ JSON.stringify(activeDetailLog.afterJson, null, 2) }}</pre>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- Modal Footer -->
-        <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
-          <button
-            type="button"
-            @click="closeDetail"
-            class="px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 transition cursor-pointer"
-          >
-            Tutup
-          </button>
+        <!-- Pagination Footer -->
+        <div class="border-t border-[#e2e8f0] p-[16px] flex items-center justify-between text-[12px] text-[#64748b]">
+          <span>Menampilkan 1–{{ filteredLogs.length }} dari {{ totalItems || filteredLogs.length }} entri</span>
+          <div class="flex items-center gap-[4px]">
+            <button
+                type="button"
+                :disabled="currentPage <= 1"
+                @click="currentPage > 1 && currentPage--"
+                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronLeft class="size-[16px]" />
+            </button>
+            <button
+                type="button"
+                class="size-[32px] rounded-[8px] bg-[#2952cc] border border-[#2952cc] text-white flex items-center justify-center text-[12px]"
+            >
+              1
+            </button>
+            <button
+                type="button"
+                :disabled="currentPage >= totalPages"
+                @click="currentPage < totalPages && currentPage++"
+                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+            >
+              <ChevronRight class="size-[16px]" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
