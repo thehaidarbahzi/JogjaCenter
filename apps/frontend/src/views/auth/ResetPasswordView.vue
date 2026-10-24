@@ -16,7 +16,7 @@ const isLoading = ref(false)
 const errorMessage = ref('')
 const isSuccess = ref(false)
 
-// Criteria checks matching Figma 1:2283
+// Criteria checks matching Figma 1:825 / 1:2283
 const hasMinLength = computed(() => password.value.length >= 8)
 const hasCombinedCaseAndNumber = computed(() => {
   const hasUpper = /[A-Z]/.test(password.value)
@@ -42,7 +42,6 @@ async function handleResetPassword() {
   errorMessage.value = ''
 
   if (!hasMinLength.value || !hasCombinedCaseAndNumber.value) {
-    // Exact Figma 1:3892 error message
     errorMessage.value =
       'Password minimal 8 karakter dan harus mengandung huruf besar, huruf kecil, serta angka.'
     return
@@ -68,7 +67,6 @@ async function handleResetPassword() {
     isLoading.value = false
     isSuccess.value = true
 
-    // Clean reset session keys
     sessionStorage.removeItem('reset_id')
     sessionStorage.removeItem('reset_token')
     sessionStorage.removeItem('reset_email')
@@ -79,37 +77,28 @@ async function handleResetPassword() {
       error.response?.data?.message || 'Gagal mengubah password. Permintaan mungkin kedaluwarsa.'
   }
 }
-
-function toggleErrorPreview() {
-  if (errorMessage.value) {
-    errorMessage.value = ''
-  } else {
-    errorMessage.value =
-      'Password minimal 8 karakter dan harus mengandung huruf besar, huruf kecil, serta angka.'
-  }
-}
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4 selection:bg-blue-100 font-sans">
-    <!-- Auth Card (Exact Figma 1:2253, 1:3892: 440px standalone centered card) -->
-    <div class="w-full max-w-[440px] bg-white rounded-xl border border-slate-200/80 shadow-[0_4px_16px_rgba(0,0,0,0.05)] p-8 sm:p-10 transition-all">
+  <div class="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4 selection:bg-blue-100 font-sans">
+    <!-- Auth Card (Exact Figma 1:795 / 1:2253: 440px standalone centered card) -->
+    <div class="w-full max-w-[440px] bg-white rounded-[12px] border border-[#e2e8f0] shadow-[0_4px_16px_rgba(0,0,0,0.05)] p-8 sm:p-10 transition-all">
       <!-- Success State Modal/Card -->
       <div v-if="isSuccess" class="space-y-5 text-center py-4">
-        <div class="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
-          <CheckCircle2 class="h-8 w-8" />
+        <div class="size-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
+          <CheckCircle2 class="size-8" />
         </div>
 
         <div>
-          <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Password Berhasil Diperbarui</h1>
-          <p class="text-xs text-slate-500 mt-2 leading-relaxed max-w-sm mx-auto">
+          <h1 class="text-[24px] font-bold text-[#0f172a] tracking-tight">Password Berhasil Diperbarui</h1>
+          <p class="text-[14px] text-[#475569] mt-2 leading-relaxed max-w-sm mx-auto">
             Password akun Anda telah berhasil diubah. Silakan masuk kembali menggunakan password baru Anda.
           </p>
         </div>
 
         <router-link
           to="/login"
-          class="inline-block w-full py-2.5 bg-[#0775C5] hover:bg-[#0662a6] text-white rounded-lg text-xs font-semibold transition shadow-xs cursor-pointer"
+          class="inline-flex items-center justify-center w-full h-[48px] bg-[#2952cc] hover:bg-[#1d449e] text-white rounded-[8px] text-[14px] font-medium transition shadow-xs cursor-pointer"
         >
           Masuk ke akun
         </router-link>
@@ -124,36 +113,36 @@ function toggleErrorPreview() {
           </router-link>
         </div>
 
-        <!-- Reset Progress Stepper (Step 3 active) -->
+        <!-- Reset Progress Stepper -->
         <div class="grid grid-cols-3 gap-3 mb-6">
           <div>
-            <div class="h-[3px] rounded-full bg-[#0775C5]"></div>
-            <p class="text-xs font-semibold text-[#0775C5] mt-2">1. Email</p>
+            <div class="h-[3px] rounded-full bg-[#2952cc]"></div>
+            <p class="text-[12px] font-semibold text-[#2952cc] mt-2">1. Email</p>
           </div>
           <div>
-            <div class="h-[3px] rounded-full bg-[#0775C5]"></div>
-            <p class="text-xs font-semibold text-[#0775C5] mt-2">2. Verifikasi</p>
+            <div class="h-[3px] rounded-full bg-[#2952cc]"></div>
+            <p class="text-[12px] font-semibold text-[#2952cc] mt-2">2. Verifikasi</p>
           </div>
           <div>
-            <div class="h-[3px] rounded-full bg-[#0775C5]"></div>
-            <p class="text-xs font-semibold text-[#0775C5] mt-2">3. Password baru</p>
+            <div class="h-[3px] rounded-full bg-[#2952cc]"></div>
+            <p class="text-[12px] font-semibold text-[#2952cc] mt-2">3. Password baru</p>
           </div>
         </div>
 
-        <!-- Step Symbol Badge (Exact Figma: 52x52 rounded-xl bg-[#F0F7FD] with lock icon) -->
-        <div class="w-[52px] h-[52px] rounded-xl bg-[#F0F7FD] flex items-center justify-center text-[#0775C5] mb-5">
-          <Lock class="w-6 h-6 stroke-[1.75]" />
+        <!-- Step Symbol Badge -->
+        <div class="size-[52px] rounded-[12px] bg-[#eaf0ff] flex items-center justify-center text-[#2952cc] mb-5">
+          <Lock class="size-[24px] stroke-[1.75]" />
         </div>
 
         <!-- Form Introduction -->
         <div>
-          <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Buat password baru</h1>
-          <p class="text-sm text-slate-500 mt-1.5 leading-relaxed">
+          <h1 class="text-[24px] font-bold text-[#0f172a] leading-[32px] tracking-tight">Buat password baru</h1>
+          <p class="text-[14px] text-[#475569] mt-1.5 leading-[22px]">
             Buat password yang kuat dan aman untuk melindungi akun Anda.
           </p>
         </div>
 
-        <!-- Error Banner (Figma 1:3892) -->
+        <!-- Error Banner -->
         <transition
           enter-active-class="transition duration-200 ease-out"
           enter-from-class="opacity-0 -translate-y-1"
@@ -161,9 +150,9 @@ function toggleErrorPreview() {
         >
           <div
             v-if="errorMessage"
-            class="flex items-start gap-2.5 p-3 rounded-lg bg-[#FFF3F0] border border-[#FFC4BC] text-[#D33027] text-xs font-medium mt-4"
+            class="flex items-start gap-2.5 p-3 rounded-lg bg-[#fff3f0] border border-[#ffc4bc] text-[#d33027] text-xs font-medium mt-4"
           >
-            <div class="w-5 h-5 rounded-full bg-[#D33027] text-white flex items-center justify-center font-bold text-xs shrink-0 select-none mt-0.5">
+            <div class="size-5 rounded-full bg-[#d33027] text-white flex items-center justify-center font-bold text-xs shrink-0 select-none mt-0.5">
               !
             </div>
             <span class="leading-relaxed">{{ errorMessage }}</span>
@@ -171,10 +160,10 @@ function toggleErrorPreview() {
         </transition>
 
         <!-- Form Section -->
-        <form @submit.prevent="handleResetPassword" class="mt-5 space-y-4">
+        <form @submit.prevent="handleResetPassword" class="mt-5 space-y-[16px]">
           <!-- Password Input -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+          <div class="space-y-[4px]">
+            <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a]">
               Password baru
             </label>
             <div class="relative">
@@ -184,35 +173,35 @@ function toggleErrorPreview() {
                 required
                 placeholder="Minimal 8 karakter"
                 :class="[
-                  'w-full rounded-lg border px-3.5 py-2.5 pr-10 text-xs outline-none transition',
+                  'w-full h-[48px] px-[16px] pr-[44px] rounded-[8px] border text-[14px] outline-none transition bg-white shadow-xs',
                   errorMessage
-                    ? 'border-red-300 focus:border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/20'
-                    : 'border-slate-200 focus:border-[#0775C5] focus:ring-1 focus:ring-[#0775C5] text-slate-800 placeholder:text-slate-400',
+                    ? 'border-red-300 focus:border-red-500 bg-red-50/20'
+                    : 'border-[#e2e8f0] focus:border-[#2952cc] text-[#0f172a] placeholder:text-[#64748b]',
                 ]"
               />
               <button
                 type="button"
                 @click="showPassword = !showPassword"
-                class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] transition cursor-pointer"
               >
-                <EyeOff v-if="showPassword" class="h-4 w-4" />
-                <Eye v-else class="h-4 w-4" />
+                <EyeOff v-if="showPassword" class="size-[20px]" />
+                <Eye v-else class="size-[20px]" />
               </button>
             </div>
           </div>
 
-          <!-- Password Checklist Criteria (Exact Figma 1:2283) -->
-          <div class="p-3 bg-slate-50/80 rounded-lg border border-slate-100 space-y-2 text-xs">
+          <!-- Password Checklist Criteria (Exact Figma 1:825) -->
+          <div class="p-3 bg-slate-50/80 rounded-[8px] border border-[#e2e8f0] space-y-2 text-[12px]">
             <div class="flex items-center gap-2">
               <div
                 :class="[
-                  'w-4 h-4 rounded-full flex items-center justify-center text-[10px] transition',
+                  'size-4 rounded-full flex items-center justify-center text-[10px] transition',
                   hasMinLength ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400',
                 ]"
               >
-                <Check class="h-2.5 w-2.5 stroke-[3]" />
+                <Check class="size-2.5 stroke-[3]" />
               </div>
-              <span :class="hasMinLength ? 'text-slate-800 font-medium' : 'text-slate-500'">
+              <span :class="hasMinLength ? 'text-[#0f172a] font-medium' : 'text-[#64748b]'">
                 Minimal 8 karakter
               </span>
             </div>
@@ -220,21 +209,21 @@ function toggleErrorPreview() {
             <div class="flex items-center gap-2">
               <div
                 :class="[
-                  'w-4 h-4 rounded-full flex items-center justify-center text-[10px] transition',
+                  'size-4 rounded-full flex items-center justify-center text-[10px] transition',
                   hasCombinedCaseAndNumber ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-400',
                 ]"
               >
-                <Check class="h-2.5 w-2.5 stroke-[3]" />
+                <Check class="size-2.5 stroke-[3]" />
               </div>
-              <span :class="hasCombinedCaseAndNumber ? 'text-slate-800 font-medium' : 'text-slate-500'">
+              <span :class="hasCombinedCaseAndNumber ? 'text-[#0f172a] font-medium' : 'text-[#64748b]'">
                 Kombinasi huruf besar, kecil, dan angka
               </span>
             </div>
           </div>
 
           <!-- Confirm Password Input -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">
+          <div class="space-y-[4px]">
+            <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a]">
               Konfirmasi password baru
             </label>
             <div class="relative">
@@ -244,22 +233,22 @@ function toggleErrorPreview() {
                 required
                 placeholder="Ketik ulang password baru"
                 :class="[
-                  'w-full rounded-lg border px-3.5 py-2.5 pr-10 text-xs outline-none transition',
+                  'w-full h-[48px] px-[16px] pr-[44px] rounded-[8px] border text-[14px] outline-none transition bg-white shadow-xs',
                   passwordMismatch
-                    ? 'border-red-300 focus:border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/20'
-                    : 'border-slate-200 focus:border-[#0775C5] focus:ring-1 focus:ring-[#0775C5] text-slate-800 placeholder:text-slate-400',
+                    ? 'border-red-300 focus:border-red-500 bg-red-50/20'
+                    : 'border-[#e2e8f0] focus:border-[#2952cc] text-[#0f172a] placeholder:text-[#64748b]',
                 ]"
               />
               <button
                 type="button"
                 @click="showConfirmPassword = !showConfirmPassword"
-                class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] transition cursor-pointer"
               >
-                <EyeOff v-if="showConfirmPassword" class="h-4 w-4" />
-                <Eye v-else class="h-4 w-4" />
+                <EyeOff v-if="showConfirmPassword" class="size-[20px]" />
+                <Eye v-else class="size-[20px]" />
               </button>
             </div>
-            <p v-if="passwordMismatch" class="text-xs text-rose-500 mt-1.5 font-medium">
+            <p v-if="passwordMismatch" class="text-[12px] text-rose-500 mt-1 font-medium">
               Password tidak sama.
             </p>
           </div>
@@ -268,7 +257,7 @@ function toggleErrorPreview() {
           <button
             type="submit"
             :disabled="isLoading || !isFormValid"
-            class="w-full rounded-lg bg-[#0775C5] hover:bg-[#0662a6] active:bg-[#05538d] text-white py-2.5 text-xs font-semibold transition shadow-xs cursor-pointer disabled:opacity-50 mt-6"
+            class="w-full h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] active:bg-[#183884] text-white text-[14px] font-medium transition shadow-xs cursor-pointer disabled:opacity-50 mt-6 flex items-center justify-center"
           >
             <span v-if="!isLoading">Simpan kata sandi</span>
             <span v-else>Menyimpan...</span>
@@ -278,31 +267,19 @@ function toggleErrorPreview() {
           <div class="text-center pt-2">
             <router-link
               to="/login"
-              class="inline-flex items-center gap-1.5 text-xs text-[#0775C5] hover:text-[#0662a6] font-medium hover:underline"
+              class="inline-flex items-center gap-1.5 text-[14px] text-[#2952cc] hover:underline font-medium"
             >
-              <ArrowLeft class="h-3.5 w-3.5" />
+              <ArrowLeft class="size-[16px]" />
               <span>Kembali ke masuk</span>
             </router-link>
           </div>
         </form>
-
-        <!-- Status Preview Toggle (Figma 1:3892 preview) -->
-        <div class="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-          <span>Pratinjau status:</span>
-          <button
-            type="button"
-            @click="toggleErrorPreview"
-            class="underline hover:text-slate-600 cursor-pointer"
-          >
-            {{ errorMessage ? 'Normal (1:2253)' : 'Kriteria belum cocok (1:3892)' }}
-          </button>
-        </div>
       </div>
     </div>
 
     <!-- Security Footer -->
-    <div class="mt-6 flex items-center justify-center gap-2 text-xs text-slate-500">
-      <ShieldCheck class="w-4 h-4 text-slate-400 shrink-0" />
+    <div class="mt-6 flex items-center justify-center gap-2 text-[12px] text-[#64748b]">
+      <ShieldCheck class="size-[16px] text-[#64748b] shrink-0" />
       <span>Pemulihan akun yang aman dan terlindungi</span>
     </div>
   </div>
