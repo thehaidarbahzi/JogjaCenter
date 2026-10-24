@@ -13,18 +13,15 @@ class MenuContentController extends Controller
         $validation = $request->validate([
             "name" => ["required", "string", "max:255"],
             "description" => ["required", "string"],
-            "superset_id" => ["required", "string", "max:255"],
+            "superset_id" => ["required", "string", "size:36"],
             "menu_id" => ["required", "integer", "exists:menus,id"],
             "visibility" => ["required", "in:public,private,off"],
         ]);
 
-        $content = MenuContent::create($validation);
+        MenuContent::create($validation);
 
         return response()->json(
-            [
-                "message" => "Menu Content added successfully.",
-                "data" => $content,
-            ],
+            ["message" => "Menu Content added successfully."],
             Response::HTTP_OK,
         );
     }
@@ -32,59 +29,76 @@ class MenuContentController extends Controller
     public function update(Request $request)
     {
         $validation = $request->validate([
-            "id" => ["required"],
-            "name" => ["sometimes", "string", "max:255"],
-            "description" => ["sometimes", "string"],
-            "superset_id" => ["sometimes", "string", "max:255"],
-            "menu_id" => ["sometimes", "integer", "exists:menus,id"],
-            "visibility" => ["sometimes", "in:public,private,off"],
+            "id" => ["required", "string"],
+            "name" => [
+                "required_without:description,superset_id,menu_id,visibility",
+                "string",
+                "max:255",
+            ],
+            "description" => [
+                "required_without:name,superset_id,menu_id,visibility",
+                "string",
+            ],
+            "superset_id" => [
+                "required_without:description,name,menu_id,visibility",
+                "string",
+                "size:36",
+            ],
+            "menu_id" => [
+                "required_without:description,superset_id,name,visibility",
+                "integer",
+                "exists:menus,id",
+            ],
+            "visibility" => [
+                "required_without:description,superset_id,menu_id,name",
+                "in:public,private,off",
+            ],
         ]);
 
-        $content = MenuContent::find($validation["id"]);
+        $menu = MenuContent::find($validation["id"]);
 
-        if (!$content) {
+        if (!$menu) {
             return response()->json(
                 ["message" => "Menu Content does not exist."],
                 Response::HTTP_NOT_FOUND,
             );
         }
 
-        $updateData = collect($validation)
-            ->only([
-                "name",
-                "description",
-                "superset_id",
-                "menu_id",
-                "visibility",
-            ])
-            ->all();
-
-        if (!empty($updateData)) {
-            $content->update($updateData);
-        }
+        $menu->update(
+            collect($validation)
+                ->only([
+                    "name",
+                    "description",
+                    "superset_id",
+                    "menu_id",
+                    "visibility",
+                ])
+                ->all(),
+        );
 
         return response()->json([
             "message" => "Menu Content updated successfully.",
-            "data" => $content,
         ]);
     }
 
     public function delete(Request $request)
     {
         $validation = $request->validate([
-            "id" => ["required"],
+            "id" => ["required", "string"],
         ]);
 
-        $content = MenuContent::find($validation["id"]);
+        $findExist = MenuContent::where([
+            "id" => $validation["id"],
+        ])->exists();
 
-        if (!$content) {
+        if (!$findExist) {
             return response()->json(
                 ["message" => "Menu Content does not exist."],
                 Response::HTTP_NOT_FOUND,
             );
         }
 
-        $content->delete();
+        MenuContent::destroy((int) $validation["id"]);
 
         return response()->json(
             ["message" => "Menu Content deleted successfully."],
@@ -94,8 +108,21 @@ class MenuContentController extends Controller
 
     public function show(Request $request, ?string $id = null)
     {
+        $user = $request->user("sanctum");
+        $query = MenuContent::with("menu");
+
+        // Role-based visibility:
+        // Visitors (unauthenticated): only public
+        // Normal users: public and private
+        // Admin / Superadmin: all (including off)
+        if (!$user) {
+            $query->where("visibility", "public");
+        } elseif (!$user->roles->contains(fn($r) => in_array($r->name, ['admin', 'superadmin']))) {
+            $query->whereIn("visibility", ["public", "private"]);
+        }
+
         if ($id !== null) {
-            $content = MenuContent::with("menu")->find((int) $id);
+            $content = (clone $query)->where("id", (int) $id)->first();
 
             if (!$content) {
                 return response()->json(
@@ -111,7 +138,7 @@ class MenuContentController extends Controller
         }
 
         return response()->json(
-            ["data" => MenuContent::with("menu")->get()],
+            ["data" => $query->get()],
             Response::HTTP_OK,
         );
     }
