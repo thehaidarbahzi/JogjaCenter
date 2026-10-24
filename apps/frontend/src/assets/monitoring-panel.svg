@@ -1,0 +1,37 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="406" height="348" viewBox="0 0 406 348" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Monitoring panel" filter="url(#filter0_d_38_28129)">
+<path d="M28 28C28 21.3726 33.3726 16 40 16H366C372.627 16 378 21.3726 378 28V296C378 302.627 372.627 308 366 308H40C33.3726 308 28 302.627 28 296V28Z" fill="white"/>
+<path id="Chart bar" d="M314 199C314 196.239 316.239 194 319 194H333C335.761 194 338 196.239 338 199V262H314V199Z" fill="#183278"/>
+<path id="Chart bar_2" opacity="0.9" d="M274 183C274 180.239 276.239 178 279 178H293C295.761 178 298 180.239 298 183V262H274V183Z" fill="#2952CC"/>
+<path id="Chart bar_3" opacity="0.62" d="M234 209C234 206.239 236.239 204 239 204H253C255.761 204 258 206.239 258 209V262H234V209Z" fill="#2952CC"/>
+<path id="Chart bar_4" opacity="0.72" d="M194 191C194 188.239 196.239 186 199 186H213C215.761 186 218 188.239 218 191V262H194V191Z" fill="#C9971C"/>
+<path id="Chart bar_5" opacity="0.42" d="M154 217C154 214.239 156.239 212 159 212H173C175.761 212 178 214.239 178 217V262H154V217Z" fill="#2952CC"/>
+<path id="Chart bar_6" opacity="0.72" d="M114 205C114 202.239 116.239 200 119 200H133C135.761 200 138 202.239 138 205V262H114V205Z" fill="#2952CC"/>
+<path id="Chart bar_7" opacity="0.5" d="M74 229C74 226.239 76.2386 224 79 224H93C95.7614 224 98 226.239 98 229V262H74V229Z" fill="#2952CC"/>
+<rect id="Chart baseline" x="56" y="262" width="294" height="1" fill="#E2E8F0"/>
+<path id="Summary label" opacity="0.42" d="M278 146C278 143.791 279.791 142 282 142H334C336.209 142 338 143.791 338 146V146C338 148.209 336.209 150 334 150H282C279.791 150 278 148.209 278 146V146Z" fill="#64748B"/>
+<path id="Summary value" d="M278 116C278 113.791 279.791 112 282 112H316C318.209 112 320 113.791 320 116V128C320 130.209 318.209 132 316 132H282C279.791 132 278 130.209 278 128V116Z" fill="#183278"/>
+<path id="Summary card" d="M262 102C262 97.5817 265.582 94 270 94H348C352.418 94 356 97.5817 356 102V158C356 162.418 352.418 166 348 166H270C265.582 166 262 162.418 262 158V102Z" fill="#F1F5F9"/>
+<path id="Summary label_2" opacity="0.42" d="M172 146C172 143.791 173.791 142 176 142H228C230.209 142 232 143.791 232 146V146C232 148.209 230.209 150 228 150H176C173.791 150 172 148.209 172 146V146Z" fill="#64748B"/>
+<path id="Summary value_2" d="M172 116C172 113.791 173.791 112 176 112H216C218.209 112 220 113.791 220 116V128C220 130.209 218.209 132 216 132H176C173.791 132 172 130.209 172 128V116Z" fill="#C9971C"/>
+<path id="Summary card_2" d="M156 102C156 97.5817 159.582 94 164 94H242C246.418 94 250 97.5817 250 102V158C250 162.418 246.418 166 242 166H164C159.582 166 156 162.418 156 158V102Z" fill="#FBF3DC"/>
+<path id="Summary label_3" opacity="0.42" d="M66 146C66 143.791 67.7909 142 70 142H122C124.209 142 126 143.791 126 146V146C126 148.209 124.209 150 122 150H70C67.7909 150 66 148.209 66 146V146Z" fill="#64748B"/>
+<path id="Summary value_3" d="M66 116C66 113.791 67.7909 112 70 112H108C110.209 112 112 113.791 112 116V128C112 130.209 110.209 132 108 132H70C67.7909 132 66 130.209 66 128V116Z" fill="#2952CC"/>
+<path id="Summary card_3" d="M50 102C50 97.5817 53.5817 94 58 94H136C140.418 94 144 97.5817 144 102V158C144 162.418 140.418 166 136 166H58C53.5817 166 50 162.418 50 158V102Z" fill="#D6E9FD"/>
+<path id="Header label" opacity="0.9" d="M74 43C74 39.134 77.134 36 81 36H163C166.866 36 170 39.134 170 43V43C170 46.866 166.866 50 163 50H81C77.134 50 74 46.866 74 43V43Z" fill="white"/>
+<circle id="Status dot" cx="56" cy="43" r="6" fill="#C9971C"/>
+<rect id="Panel header" x="28" y="16" width="350" height="54" fill="#0F2260"/>
+</g>
+<defs>
+<filter id="filter0_d_38_28129" x="0" y="0" width="406" height="348" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="12"/>
+<feGaussianBlur stdDeviation="14"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.05 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_38_28129"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_38_28129" result="shape"/>
+</filter>
+</defs>
+</svg>
