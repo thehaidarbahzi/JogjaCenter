@@ -25,7 +25,6 @@ onMounted(() => {
 
   startCountdown()
 
-  // Auto focus first digit
   setTimeout(() => {
     inputRefs.value[0]?.focus()
   }, 100)
@@ -100,14 +99,12 @@ async function handleVerify() {
   const code = digits.value.join('')
 
   if (code.length < 9) {
-    // Exact Figma 1:2366 error text
     errorMessage.value = 'Kode verifikasi salah atau kedaluwarsa.'
     return
   }
 
   const resetId = sessionStorage.getItem('reset_id')
   if (!resetId) {
-    // Fallback for preview/mock test
     sessionStorage.setItem('reset_code_verified', 'true')
     router.push('/reset-password')
     return
@@ -129,20 +126,12 @@ async function handleVerify() {
     isLoading.value = false
   }
 }
-
-function toggleErrorPreview() {
-  if (errorMessage.value) {
-    errorMessage.value = ''
-  } else {
-    errorMessage.value = 'Kode verifikasi salah atau kedaluwarsa.'
-  }
-}
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-4 selection:bg-blue-100 font-sans">
-    <!-- Auth Card (Exact Figma 1:2330 & 1:2366: 440px standalone centered card) -->
-    <div class="w-full max-w-[440px] bg-white rounded-xl border border-slate-200/80 shadow-[0_4px_16px_rgba(0,0,0,0.05)] p-8 sm:p-10 transition-all">
+  <div class="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-4 selection:bg-blue-100 font-sans">
+    <!-- Auth Card (Exact Figma 1:940 / 1:2330: 440px standalone centered card) -->
+    <div class="w-full max-w-[440px] bg-white rounded-[12px] border border-[#e2e8f0] shadow-[0_4px_16px_rgba(0,0,0,0.05)] p-8 sm:p-10 transition-all">
       <!-- Top Brand Logo -->
       <div class="flex justify-center mb-6">
         <router-link to="/" class="inline-block select-none">
@@ -150,36 +139,36 @@ function toggleErrorPreview() {
         </router-link>
       </div>
 
-      <!-- Reset Progress Stepper (Step 2 active) -->
+      <!-- Reset Progress Stepper -->
       <div class="grid grid-cols-3 gap-3 mb-6">
         <div>
-          <div class="h-[3px] rounded-full bg-[#0775C5]"></div>
-          <p class="text-xs font-semibold text-[#0775C5] mt-2">1. Email</p>
+          <div class="h-[3px] rounded-full bg-[#2952cc]"></div>
+          <p class="text-[12px] font-semibold text-[#2952cc] mt-2">1. Email</p>
         </div>
         <div>
-          <div class="h-[3px] rounded-full bg-[#0775C5]"></div>
-          <p class="text-xs font-semibold text-[#0775C5] mt-2">2. Verifikasi</p>
+          <div class="h-[3px] rounded-full bg-[#2952cc]"></div>
+          <p class="text-[12px] font-semibold text-[#2952cc] mt-2">2. Verifikasi</p>
         </div>
         <div>
-          <div class="h-[3px] rounded-full bg-[#E6E8E9]"></div>
-          <p class="text-xs font-medium text-slate-500 mt-2">3. Password baru</p>
+          <div class="h-[3px] rounded-full bg-[#e2e8f0]"></div>
+          <p class="text-[12px] font-medium text-[#64748b] mt-2">3. Password baru</p>
         </div>
       </div>
 
-      <!-- Step Symbol Badge (Exact Figma 1:2349: 52x52 rounded-xl bg-[#F0F7FD] with mail icon) -->
-      <div class="w-[52px] h-[52px] rounded-xl bg-[#F0F7FD] flex items-center justify-center text-[#0775C5] mb-5">
-        <Mail class="w-6 h-6 stroke-[1.75]" />
+      <!-- Step Symbol Badge -->
+      <div class="size-[52px] rounded-[12px] bg-[#eaf0ff] flex items-center justify-center text-[#2952cc] mb-5">
+        <Mail class="size-[24px] stroke-[1.75]" />
       </div>
 
       <!-- Form Introduction -->
       <div>
-        <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Masukkan kode verifikasi</h1>
-        <p class="text-sm text-slate-500 mt-1.5 leading-relaxed">
-          Kode 9 digit telah dikirimkan ke <span class="font-semibold text-slate-800">{{ userEmail }}</span>
+        <h1 class="text-[24px] font-bold text-[#0f172a] leading-[32px] tracking-tight">Masukkan kode verifikasi</h1>
+        <p class="text-[14px] text-[#475569] mt-1.5 leading-[22px]">
+          Kode 9 digit telah dikirimkan ke <span class="font-semibold text-[#0f172a]">{{ userEmail }}</span>
         </p>
       </div>
 
-      <!-- Error Banner (Figma 1:2366: ! Kode verifikasi salah atau kedaluwarsa. Coba lagi atau kirim ulang kode baru.) -->
+      <!-- Error Banner -->
       <transition
         enter-active-class="transition duration-200 ease-out"
         enter-from-class="opacity-0 -translate-y-1"
@@ -187,19 +176,19 @@ function toggleErrorPreview() {
       >
         <div
           v-if="errorMessage"
-          class="flex items-start gap-2.5 p-3 rounded-lg bg-[#FFF3F0] border border-[#FFC4BC] text-[#D33027] text-xs font-medium mt-4"
+          class="flex items-start gap-2.5 p-3 rounded-lg bg-[#fff3f0] border border-[#ffc4bc] text-[#d33027] text-xs font-medium mt-4"
         >
-          <div class="w-5 h-5 rounded-full bg-[#D33027] text-white flex items-center justify-center font-bold text-xs shrink-0 select-none mt-0.5">
+          <div class="size-5 rounded-full bg-[#d33027] text-white flex items-center justify-center font-bold text-xs shrink-0 select-none mt-0.5">
             !
           </div>
           <span class="leading-relaxed">{{ errorMessage }}</span>
         </div>
       </transition>
 
-      <!-- Code Digits Input Grid (Exact Figma: 9 individual square inputs) -->
-      <form @submit.prevent="handleVerify" class="mt-6 space-y-6">
+      <!-- Code Digits Input Grid -->
+      <form @submit.prevent="handleVerify" class="mt-6 space-y-[20px]">
         <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-2">
+          <label class="block text-[14px] font-medium text-[#0f172a] mb-2">
             Kode 9 digit
           </label>
           <div class="grid grid-cols-9 gap-1.5 sm:gap-2" @paste="handlePaste">
@@ -212,10 +201,10 @@ function toggleErrorPreview() {
               inputmode="numeric"
               maxlength="1"
               :class="[
-                'w-full aspect-square text-center font-semibold text-base sm:text-lg rounded-lg border outline-none transition',
+                'w-full aspect-square text-center font-semibold text-base sm:text-lg rounded-[8px] border outline-none transition',
                 errorMessage
-                  ? 'border-red-300 focus:border-red-500 focus:ring-1 focus:ring-red-500 bg-red-50/20 text-red-900'
-                  : 'border-slate-200 focus:border-[#0775C5] focus:ring-1 focus:ring-[#0775C5] text-slate-900 bg-white',
+                  ? 'border-red-300 focus:border-red-500 bg-red-50/20 text-red-900'
+                  : 'border-[#e2e8f0] focus:border-[#2952cc] text-[#0f172a] bg-white',
               ]"
               @input="handleInput(index, $event)"
               @keydown="handleKeyDown(index, $event)"
@@ -227,55 +216,43 @@ function toggleErrorPreview() {
         <button
           type="submit"
           :disabled="isLoading"
-          class="w-full rounded-lg bg-[#0775C5] hover:bg-[#0662a6] active:bg-[#05538d] text-white py-2.5 text-xs font-semibold transition shadow-xs cursor-pointer disabled:opacity-70"
+          class="w-full h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] active:bg-[#183884] text-white text-[14px] font-medium transition shadow-xs cursor-pointer disabled:opacity-70 flex items-center justify-center"
         >
           <span v-if="!isLoading">Verifikasi</span>
           <span v-else>Memverifikasi...</span>
         </button>
 
-        <!-- Resend Code Timer / Button (Figma 1:2356 & 1:2378) -->
-        <div class="text-center text-xs text-slate-500">
+        <!-- Resend Code Timer / Button -->
+        <div class="text-center text-[13px] text-[#64748b]">
           <span v-if="countdown > 0">
-            Kirim ulang kode dalam <span class="font-semibold text-slate-700">{{ countdown }} detik</span>
+            Kirim ulang kode dalam <span class="font-semibold text-[#0f172a]">{{ countdown }} detik</span>
           </span>
           <button
             v-else
             type="button"
             @click="handleResend"
-            class="text-[#0775C5] hover:text-[#0662a6] font-semibold hover:underline cursor-pointer"
+            class="text-[#2952cc] hover:underline font-medium cursor-pointer"
           >
             Kirim ulang kode
           </button>
         </div>
 
         <!-- Link Kembali -->
-        <div class="text-center pt-2">
+        <div class="text-center pt-1">
           <router-link
             to="/forgot-password"
-            class="inline-flex items-center gap-1.5 text-xs text-[#0775C5] hover:text-[#0662a6] font-medium hover:underline"
+            class="inline-flex items-center gap-1.5 text-[14px] text-[#2952cc] hover:underline font-medium"
           >
-            <ArrowLeft class="h-3.5 w-3.5" />
+            <ArrowLeft class="size-[16px]" />
             <span>Kembali ke ubah email</span>
           </router-link>
         </div>
       </form>
-
-      <!-- Status Preview Toggle (Figma 1:2366 preview) -->
-      <div class="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
-        <span>Pratinjau status:</span>
-        <button
-          type="button"
-          @click="toggleErrorPreview"
-          class="underline hover:text-slate-600 cursor-pointer"
-        >
-          {{ errorMessage ? 'Normal (1:2330)' : 'Kode salah/kedaluwarsa (1:2366)' }}
-        </button>
-      </div>
     </div>
 
     <!-- Security Footer -->
-    <div class="mt-6 flex items-center justify-center gap-2 text-xs text-slate-500">
-      <ShieldCheck class="w-4 h-4 text-slate-400 shrink-0" />
+    <div class="mt-6 flex items-center justify-center gap-2 text-[12px] text-[#64748b]">
+      <ShieldCheck class="size-[16px] text-[#64748b] shrink-0" />
       <span>Pemulihan akun yang aman dan terlindungi</span>
     </div>
   </div>
