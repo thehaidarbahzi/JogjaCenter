@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\AssignRoleController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\MenuContentController;
@@ -20,6 +21,12 @@ Route::prefix("auth")->group(function () {
         UserController::class,
         "acceptInvitation",
     ]);
+});
+
+// Public read access to menus and dashboard contents (Visitor and User)
+Route::prefix("app/dashboard")->group(function () {
+    Route::get("/menu/{id?}", [MenuController::class, "show"]);
+    Route::get("/content/{id?}", [MenuContentController::class, "show"]);
 });
 
 Route::middleware("auth:sanctum")->group(function () {
@@ -97,6 +104,9 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
         });
 
         Route::prefix("dashboard")->group(function () {
+            // Activity / Audit logs endpoint
+            Route::get("/logs/{id?}", [ActivityController::class, "show"]);
+
             // Superset alias under dashboard
             Route::post("/superset", [SupersetController::class, "add"]);
             Route::put("/superset", [SupersetController::class, "update"]);
@@ -112,7 +122,6 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
             // Menu (Categories / Parent) endpoints
             Route::put("/menu", [MenuController::class, "update"]);
             Route::delete("/menu", [MenuController::class, "delete"]);
-            Route::get("/menu/{id?}", [MenuController::class, "show"]);
 
             // Menu Content (Dashboards) endpoints
             Route::post("/content", [MenuContentController::class, "add"]);
@@ -123,10 +132,6 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
             Route::delete("/content", [
                 MenuContentController::class,
                 "delete",
-            ]);
-            Route::get("/content/{id?}", [
-                MenuContentController::class,
-                "show",
             ]);
         });
     });
