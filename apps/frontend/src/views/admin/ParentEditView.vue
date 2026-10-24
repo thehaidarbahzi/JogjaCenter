@@ -1,28 +1,64 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { ArrowLeft, ChevronDown } from 'lucide-vue-next'
+import { menuService, type VisibilityType } from '@/services/menuService'
 
 const router = useRouter()
+const route = useRoute()
+const categoryId = route.params.id as string
 
 const form = ref({
   name: 'Ekonomi',
   description: 'Data pertumbuhan ekonomi, inflasi, investasi, dan ketenagakerjaan Kota Yogyakarta.',
-  publication: 'Public',
+  publication: 'Public' as 'Public' | 'Private' | 'Draft',
 })
 
 const isLoading = ref(false)
+const errorMessage = ref('')
+
+const visibilityMap: Record<'Public' | 'Private' | 'Draft', VisibilityType> = {
+  Public: 'public',
+  Private: 'private',
+  Draft: 'off',
+}
+
+onMounted(async () => {
+  if (!categoryId) return
+  try {
+    const item = await menuService.getById(categoryId)
+    if (item) {
+      form.value.name = item.name
+      form.value.description = item.description
+      form.value.publication = item.visibility === 'public' ? 'Public' : item.visibility === 'private' ? 'Private' : 'Draft'
+    }
+  } catch (err) {
+    console.warn('Gagal memuat kategori dari backend:', err)
+  }
+})
 
 function handleBack() {
   router.push('/admin/parents')
 }
 
-function handleSave() {
+async function handleSave() {
   isLoading.value = true
-  setTimeout(() => {
-    isLoading.value = false
+  errorMessage.value = ''
+
+  try {
+    await menuService.update({
+      id: categoryId,
+      name: form.value.name.trim(),
+      description: form.value.description.trim(),
+      visibility: visibilityMap[form.value.publication] || 'public',
+    })
     router.push('/admin/parents')
-  }, 350)
+  } catch (err: any) {
+    console.error('Gagal memperbarui kategori:', err)
+    errorMessage.value = err.response?.data?.message || 'Gagal memperbarui kategori ke server.'
+  } finally {
+    isLoading.value = false
+  }
 }
 </script>
 
@@ -50,6 +86,11 @@ function handleSave() {
         <ArrowLeft class="h-3.5 w-3.5" />
         <span>Kembali</span>
       </button>
+    </div>
+
+    <!-- Error Alert -->
+    <div v-if="errorMessage" class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+      {{ errorMessage }}
     </div>
 
     <!-- Form Container (Exact Figma 1:7421) -->
