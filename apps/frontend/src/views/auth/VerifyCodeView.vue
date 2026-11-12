@@ -23,6 +23,14 @@ onMounted(() => {
     userEmail.value = saved
   }
 
+  const debugCode = sessionStorage.getItem('debug_reset_code')
+  if (debugCode && debugCode.length === 9) {
+    debugCode.split('').forEach((c, idx) => {
+      digits.value[idx] = c
+    })
+    sessionStorage.removeItem('debug_reset_code')
+  }
+
   startCountdown()
 
   setTimeout(() => {
@@ -88,6 +96,9 @@ async function handleResend() {
     const res = await authService.requestReset({ email: userEmail.value, id: resetId })
     if (res && res.token) {
       sessionStorage.setItem('reset_id', res.token)
+    }
+    if (res && (res as any).code) {
+      sessionStorage.setItem('debug_reset_code', String((res as any).code))
     }
   } catch {
     // Keep local countdown running

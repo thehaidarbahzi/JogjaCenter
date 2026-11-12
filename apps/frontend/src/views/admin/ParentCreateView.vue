@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, ChevronDown } from 'lucide-vue-next'
+import { ChevronDown } from 'lucide-vue-next'
 import { menuService, type VisibilityType } from '@/services/menuService'
 
 const router = useRouter()
@@ -9,7 +9,7 @@ const router = useRouter()
 const form = ref({
   name: '',
   description: '',
-  publication: 'Public' as 'Public' | 'Private' | 'Draft',
+  publication: '' as '' | 'Public' | 'Private' | 'Draft',
 })
 
 const isLoading = ref(false)
@@ -20,7 +20,7 @@ function handleBack() {
 }
 
 async function handleSave() {
-  if (!form.value.name.trim()) return
+  if (!form.value.name.trim() || !form.value.description.trim() || !form.value.publication) return
   isLoading.value = true
   errorMessage.value = ''
 
@@ -47,135 +47,100 @@ async function handleSave() {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-4xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header & Breadcrumbs (Figma: Kelola Kategori / Baru) -->
-    <div class="flex items-center justify-between">
-      <div>
-        <nav class="text-xs text-blue-600 font-medium mb-1">
-          <router-link to="/admin/parents" class="hover:underline">Kelola Kategori</router-link>
-          <span class="text-slate-400 mx-1.5">/</span>
-          <span class="text-slate-600">Baru</span>
-        </nav>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Tambah Kategori</h1>
-        <p class="text-xs text-slate-500 mt-1">
-          Lengkapi nama, deskripsi, dan status kategori untuk pengelompokan dashboard.
-        </p>
-      </div>
-
-      <button
-        type="button"
-        @click="handleBack"
-        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-      >
-        <ArrowLeft class="h-3.5 w-3.5" />
-        <span>Kembali</span>
-      </button>
+  <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
+    <!-- Header & Breadcrumbs (Figma 46:28879: Tambah Parent - Hi-Fi v2) -->
+    <div class="flex flex-col gap-[4px] items-start w-full">
+      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
+        <router-link to="/admin/parents" class="text-[#2952cc] hover:underline">Kelola Kategori</router-link>
+        <span class="text-[#64748b]">/</span>
+        <span class="text-[#64748b]">Baru</span>
+      </nav>
+      <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
+        Tambah Kategori
+      </h1>
+      <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
+        Lengkapi nama, deskripsi, dan status kategori untuk pengelompokan dashboard pemerintah kota.
+      </p>
     </div>
 
     <!-- Error Alert -->
-    <div v-if="errorMessage" class="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+    <div
+      v-if="errorMessage"
+      class="p-[14px] bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700"
+    >
       {{ errorMessage }}
     </div>
 
-    <!-- Form Container (Exact Figma 1:7439) -->
-    <form @submit.prevent="handleSave" class="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-5">
+    <!-- Form Container (Figma 46:28879) -->
+    <form
+      @submit.prevent="handleSave"
+      class="bg-white rounded-[12px] border border-[#e2e8f0] p-[24px] sm:p-[32px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-col gap-[20px] w-full"
+    >
       <!-- Nama -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama</label>
+      <div class="flex flex-col gap-[6px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Nama <span class="text-rose-500">*</span>
+        </label>
         <input
           v-model="form.name"
           type="text"
           required
           placeholder="Masukkan nama kategori"
-          class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
+          class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
       </div>
 
       <!-- Deskripsi -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Deskripsi</label>
+      <div class="flex flex-col gap-[6px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Deskripsi <span class="text-rose-500">*</span>
+        </label>
         <textarea
           v-model="form.description"
-          rows="3"
+          rows="4"
+          maxlength="240"
           required
-          placeholder="Tulis deskripsi singkat mengenai kategori ini"
-          class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs resize-none"
+          placeholder="Tulis deskripsi ringkas mengenai kategori ini..."
+          class="w-full rounded-[8px] border border-[#e2e8f0] bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs resize-none"
         ></textarea>
+        <p class="text-[12px] leading-[18px] text-[#64748b]">
+          Maksimal 240 karakter untuk ringkasan kategori.
+        </p>
       </div>
 
-      <!-- Publikasi (Radio Cards as per Figma 1:7439) -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-2">Publikasi</label>
-        <div class="space-y-2">
-          <!-- Public -->
-          <label
-            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition"
-            :class="form.publication === 'Public' ? 'border-blue-600 bg-blue-50/20' : 'border-slate-200 hover:border-slate-300'"
+      <!-- Publikasi (Dropdown Select as per Figma 46:28879) -->
+      <div class="flex flex-col gap-[6px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Publikasi <span class="text-rose-500">*</span>
+        </label>
+        <div class="relative w-full">
+          <select
+            v-model="form.publication"
+            required
+            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer invalid:text-[#64748b]"
           >
-            <input
-              type="radio"
-              name="publication"
-              value="Public"
-              v-model="form.publication"
-              class="mt-0.5 text-blue-600 focus:ring-blue-500"
-            />
-            <div>
-              <div class="text-xs font-semibold text-slate-900">Public</div>
-              <div class="text-[11px] text-slate-500">Dapat diakses oleh publik dan seluruh pengguna terdaftar</div>
-            </div>
-          </label>
-
-          <!-- Private -->
-          <label
-            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition"
-            :class="form.publication === 'Private' ? 'border-blue-600 bg-blue-50/20' : 'border-slate-200 hover:border-slate-300'"
-          >
-            <input
-              type="radio"
-              name="publication"
-              value="Private"
-              v-model="form.publication"
-              class="mt-0.5 text-blue-600 focus:ring-blue-500"
-            />
-            <div>
-              <div class="text-xs font-semibold text-slate-900">Private</div>
-              <div class="text-[11px] text-slate-500">Hanya dapat diakses oleh pengguna dengan hak akses internal</div>
-            </div>
-          </label>
-
-          <!-- Draft -->
-          <label
-            class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition"
-            :class="form.publication === 'Draft' ? 'border-blue-600 bg-blue-50/20' : 'border-slate-200 hover:border-slate-300'"
-          >
-            <input
-              type="radio"
-              name="publication"
-              value="Draft"
-              v-model="form.publication"
-              class="mt-0.5 text-blue-600 focus:ring-blue-500"
-            />
-            <div>
-              <div class="text-xs font-semibold text-slate-900">Draft</div>
-              <div class="text-[11px] text-slate-500">Disembunyikan dari seluruh pengguna hingga dipublikasikan</div>
-            </div>
-          </label>
+            <option value="" disabled selected>Pilih publikasi</option>
+            <option value="Public">Public</option>
+            <option value="Private">Private</option>
+            <option value="Draft">Draft</option>
+          </select>
+          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+      <div class="flex items-center justify-end gap-[12px] pt-[20px] border-t border-[#e2e8f0] w-full">
         <button
           type="button"
           @click="handleBack"
-          class="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+          class="h-[44px] px-[20px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] transition cursor-pointer shadow-xs"
         >
           Batal
         </button>
         <button
           type="submit"
           :disabled="isLoading"
-          class="px-5 py-2 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow-xs transition cursor-pointer"
+          class="h-[44px] px-[24px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-[8px] font-medium text-[14px] leading-[20px] shadow-xs transition cursor-pointer"
         >
           <span v-if="isLoading">Menyimpan...</span>
           <span v-else>Simpan Kategori</span>

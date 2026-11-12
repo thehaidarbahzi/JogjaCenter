@@ -3,40 +3,75 @@ info:
   title: JogjaCenter Backend API
   version: 1.0.0
   description: |-
-    HTTP API for authentication and password recovery.
+    Full HTTP API for authentication, user management, system preferences,
+    dashboard menus, menu content, Superset connections, and audit logs.
     All endpoints are served under `/api` and return JSON.
+
+    Authentication uses Laravel Sanctum bearer tokens. Public endpoints do not
+    require a token. Role-restricted endpoints require one of the following:
+
+    - `superadmin`: `/app/user/invite`, `/app/setting/preference*`, and
+      `POST /app/dashboard/menu`
+    - `superadmin` or `admin`: the remaining `/app/dashboard/*` endpoints
+      (`menu`, `menu/{id}`, `content`, `content/{id}`, `superset`,
+      `superset/{id}`, `logs`, `logs/{id}`)
+    - Any authenticated user: `/auth/logout`
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
 servers:
   - url: /api
     description: Current host
 tags:
   - name: Authentication
-    description: Login and session token operations
-  - name: Password recovery
+    description: Login, logout, and session operations
+  - name: Password Recovery
     description: Request and complete a password reset
+  - name: User Management
+    description: Inviting and registering users
+  - name: System Settings
+    description: Application-wide preferences
+  - name: Dashboard Menu
+    description: Managing the application navigation structure
+  - name: Menu Content
+    description: Managing specific content items within menus
+  - name: Superset
+    description: External data integration settings
+  - name: Audit Logs
+    description: System activity and event logs
+
 paths:
+  # --- AUTHENTICATION & PASSWORD RECOVERY ---
   /auth/login:
     post:
       tags: [Authentication]
       operationId: login
-      summary: Log in and create an API token
+      summary: Log in with email or username and create an API token
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [email, password]
+              required: [password]
+              anyOf:
+                - required: [email]
+                - required: [username]
               properties:
                 email:
                   type: string
                   format: email
                   example: user@example.com
+                username:
+                  type: string
+                  example: budibudi
                 password:
                   type: string
                   format: password
-                  example: correct-horse-battery
+                  example: "Password123"
       responses:
-        '200':
+        "200":
           description: Login succeeded
           content:
             application/json:
@@ -46,15 +81,15 @@ paths:
                 properties:
                   token:
                     type: string
-                    description: Plain text Sanctum API token. Send it as a Bearer token.
-        '401':
-          description: Email or password is incorrect
+                    description: Plain text Sanctum API token.
+        "401":
+          description: Email/username or password is incorrect
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-        '422':
-          $ref: '#/components/responses/ValidationError'
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /auth/logout:
     post:
@@ -64,27 +99,21 @@ paths:
       security:
         - sanctumBearer: []
       responses:
-        '200':
+        "200":
           description: Logged out
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-              example:
-                message: Logged out
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
 
   /auth/request-reset:
     post:
-      tags: [Password recovery]
+      tags: [Password Recovery]
       operationId: requestPasswordReset
       summary: Request a password reset email
-      description: |-
-        When the email belongs to a user, queues a reset email and returns a
-        64-character reset ID. A still-existing reset ID may be supplied to
-        check whether the request remains valid. Reset requests expire after
-        30 minutes.
+      security: []
       requestBody:
         required: true
         content:
@@ -93,52 +122,43 @@ paths:
               type: object
               required: [email]
               properties:
-                id:
-                  type: string
-                  minLength: 64
-                  maxLength: 64
-                  description: Optional ID from an earlier reset request.
                 email:
                   type: string
                   format: email
                   example: user@example.com
+                id:
+                  type: [string, "null"]
+                  minLength: 64
+                  maxLength: 64
+                  description: Optional ID from an earlier reset request.
       responses:
-        '200':
-          description: An existing reset request is still valid
+        "200":
+          description: Existing reset request is still valid
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-              example:
-                message: Your password reset request is still valid.
-        '201':
+                $ref: "#/components/schemas/Message"
+        "201":
           description: Reset email queued
           content:
             application/json:
               schema:
-                type: object
-                required: [token]
-                properties:
-                  token:
-                    type: string
-                    minLength: 64
-                    maxLength: 64
-                    description: Reset request ID. Provide as `id` to the validate-reset and reset endpoints.
-        '404':
-          description: No registered user has this email
+                $ref: "#/components/schemas/Token"
+        "404":
+          description: No registered user with this email
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-        '422':
-          $ref: '#/components/responses/ValidationError'
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /auth/validate-reset:
     post:
-      tags: [Password recovery]
+      tags: [Password Recovery]
       operationId: validatePasswordReset
       summary: Validate the code from the reset email
-      description: The code is a 9-digit string. On success, returns a 64-character token for the reset operation.
+      security: []
       requestBody:
         required: true
         content:
@@ -151,40 +171,33 @@ paths:
                   type: string
                   minLength: 64
                   maxLength: 64
-                  description: Reset request ID returned by request-reset.
                 code:
                   type: string
-                  pattern: '^\\d{9}$'
-                  example: '123456789'
+                  minLength: 9
+                  maxLength: 9
+                  pattern: '^\d{9}$'
+                  example: "123456789"
       responses:
-        '201':
+        "201":
           description: Code accepted
           content:
             application/json:
               schema:
-                type: object
-                required: [token]
-                properties:
-                  token:
-                    type: string
-                    minLength: 64
-                    maxLength: 64
-                    description: Supply as a Bearer token to reset the password.
-        '404':
-          description: Reset request or code is invalid or expired
+                $ref: "#/components/schemas/Token"
+        "404":
+          description: Reset request or code is invalid/expired
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-        '422':
-          $ref: '#/components/responses/ValidationError'
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
 
   /auth/reset:
     post:
-      tags: [Password recovery]
+      tags: [Password Recovery]
       operationId: resetPassword
-      summary: Set a new password
-      description: The reset token returned by validate-reset must be sent in the Authorization header. The reset request is deleted after a successful password change.
+      summary: Set a new password using the reset token
       security:
         - resetBearer: []
       requestBody:
@@ -199,28 +212,1040 @@ paths:
                   type: string
                   minLength: 64
                   maxLength: 64
-                  description: Reset request ID returned by request-reset.
                 password:
                   type: string
                   format: password
-                  description: New password. The current API does not impose additional password validation rules.
       responses:
-        '200':
+        "200":
           description: Password changed
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-              example:
-                message: Your password is successfully applied.
-        '404':
-          description: Reset request or token is invalid or expired
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: Reset request or token invalid/expired
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Message'
-        '422':
-          $ref: '#/components/responses/ValidationError'
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /auth/register/validate:
+    post:
+      tags: [User Management]
+      operationId: validateInvitation
+      summary: Validate an invitation ID before registration
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  description: Invitation ID from the invitation link.
+      responses:
+        "200":
+          description: Invitation is valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: Invitation invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /auth/register:
+    post:
+      tags: [User Management]
+      operationId: acceptInvitation
+      summary: Accept an invitation and create the user account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, fullname, username, password, password_confirmation]
+              properties:
+                id:
+                  type: string
+                  description: Invitation ID from the invitation link.
+                fullname:
+                  type: string
+                  maxLength: 100
+                username:
+                  type: string
+                  minLength: 5
+                  maxLength: 30
+                  description: Must be unique among non-deleted users.
+                password:
+                  type: string
+                  format: password
+                  minLength: 8
+                  description: Must contain at least one uppercase letter, one lowercase letter, and one number.
+                password_confirmation:
+                  type: string
+                  format: password
+                  description: Must match `password`.
+      responses:
+        "200":
+          description: Invitation accepted and account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "404":
+          description: Invitation invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "409":
+          description: A user with this email already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  # --- APP MODULES (Protected) ---
+  /app/user/invite:
+    post:
+      tags: [User Management]
+      operationId: inviteUser
+      summary: Invite a new user
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role, inviter]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  description: Disposable email addresses are rejected.
+                role:
+                  type: integer
+                  description: Existing role ID.
+                inviter:
+                  type: integer
+                  description: Existing user ID of the inviter.
+      responses:
+        "200":
+          description: Invitation sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Invitation request invalid (role or inviter not found)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /app/setting/preference:
+    get:
+      tags: [System Settings]
+      operationId: listPreferences
+      summary: List all preferences
+      security:
+        - sanctumBearer: []
+      responses:
+        "200":
+          description: Preferences retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Preference"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      tags: [System Settings]
+      operationId: addPreference
+      summary: Add a new preference
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key, value, type]
+              properties:
+                key:
+                  type: string
+                  maxLength: 255
+                value:
+                  type: string
+                  description: Text value. Use multipart/form-data with a file when type is image.
+                type:
+                  type: string
+                  enum: ["text", "image"]
+          multipart/form-data:
+            schema:
+              type: object
+              required: [key, value, type]
+              properties:
+                key:
+                  type: string
+                  maxLength: 255
+                value:
+                  type: string
+                  format: binary
+                  description: |-
+                    Image file when type is image. Rules depend on the key:
+                    keys containing `favicon` accept ICO/PNG up to 512 KB;
+                    keys containing `logo` accept PNG/JPG/JPEG up to 2 MB;
+                    keys containing `home`, `photo`, or `foto` accept JPG/JPEG/PNG up to 5 MB;
+                    all other keys accept PNG/JPG/JPEG/WebP up to 5 MB.
+                    Images are converted to WebP (favicons are stored as-is).
+                type:
+                  type: string
+                  enum: ["text", "image"]
+      responses:
+        "200":
+          description: Preference added
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Preference"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Preference already exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+    put:
+      tags: [System Settings]
+      operationId: updatePreference
+      summary: Update a preference
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                key:
+                  type: string
+                  maxLength: 255
+                value:
+                  type: string
+                  description: Text value. Use multipart/form-data with a file when the preference type is image.
+                type:
+                  type: string
+                  enum: ["text", "image"]
+              description: Send one or more of `key`, `value`, or `type` to change the preference. Changing `type` requires a matching `value`.
+          multipart/form-data:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+                key:
+                  type: string
+                  maxLength: 255
+                value:
+                  type: string
+                  format: binary
+                  description: |-
+                    Replacement image file when the preference type is image. Rules depend on the key:
+                    keys containing `favicon` accept ICO/PNG up to 512 KB;
+                    keys containing `logo` accept PNG/JPG/JPEG up to 2 MB;
+                    keys containing `home`, `photo`, or `foto` accept JPG/JPEG/PNG up to 5 MB;
+                    all other keys accept PNG/JPG/JPEG/WebP up to 5 MB.
+                    Images are converted to WebP (favicons are stored as-is).
+                type:
+                  type: string
+                  enum: ["text", "image"]
+              description: Send one or more of `key`, `value`, or `type` to change the preference. Changing `type` requires a matching `value`. Sending a file requires type to be image (or the preference to already be an image).
+      responses:
+        "200":
+          description: Preference updated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  data:
+                    $ref: "#/components/schemas/Preference"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Preference not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+    delete:
+      tags: [System Settings]
+      operationId: deletePreference
+      summary: Delete a preference
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: integer
+      responses:
+        "200":
+          description: Preference deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Preference not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /app/setting/preference/{id}:
+    get:
+      tags: [System Settings]
+      operationId: showPreference
+      summary: Get a preference by ID
+      security:
+        - sanctumBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Preference retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Preference"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Preference not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /app/dashboard/menu:
+    get:
+      tags: [Dashboard Menu]
+      operationId: listMenus
+      summary: List all menus
+      security:
+        - sanctumBearer: []
+      responses:
+        "200":
+          description: Menus retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Menu"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      tags: [Dashboard Menu]
+      operationId: addMenu
+      summary: Add a new menu
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, description, visibility]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                description:
+                  type: string
+                  maxLength: 1000
+                visibility:
+                  type: string
+                  enum: ["public", "private", "off"]
+      responses:
+        "200":
+          description: Menu added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+    put:
+      tags: [Dashboard Menu]
+      operationId: updateMenu
+      summary: Update a menu
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+                description:
+                  type: string
+                visibility:
+                  type: string
+                  enum: ["public", "private", "off"]
+              description: At least one of `name`, `description`, or `visibility` must be provided.
+      responses:
+        "200":
+          description: Menu updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Menu not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+    delete:
+      tags: [Dashboard Menu]
+      operationId: deleteMenu
+      summary: Delete a menu
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+      responses:
+        "200":
+          description: Menu deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Menu not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /app/dashboard/menu/{id}:
+    get:
+      tags: [Dashboard Menu]
+      operationId: showMenu
+      summary: Get a menu by ID
+      security:
+        - sanctumBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Menu retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Menu"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Menu not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /app/dashboard/content:
+    get:
+      tags: [Menu Content]
+      operationId: listMenuContents
+      summary: List all menu content items
+      security:
+        - sanctumBearer: []
+      responses:
+        "200":
+          description: Menu content retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MenuContent"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      tags: [Menu Content]
+      operationId: addMenuContent
+      summary: Add content to a menu
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, description, superset_id, menu_id, visibility]
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                description:
+                  type: string
+                  maxLength: 1000
+                superset_id:
+                  type: string
+                  minLength: 36
+                  maxLength: 36
+                  description: Superset dashboard identifier (36 characters).
+                menu_id:
+                  type: integer
+                  description: Existing menu ID.
+                visibility:
+                  type: string
+                  enum: ["public", "private", "off"]
+      responses:
+        "200":
+          description: Content added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+    put:
+      tags: [Menu Content]
+      operationId: updateMenuContent
+      summary: Update menu content
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                name:
+                  type: string
+                  maxLength: 255
+                description:
+                  type: string
+                superset_id:
+                  type: string
+                  minLength: 36
+                  maxLength: 36
+                menu_id:
+                  type: integer
+                visibility:
+                  type: string
+                  enum: ["public", "private", "off"]
+              description: At least one of `name`, `description`, `superset_id`, `menu_id`, or `visibility` must be provided.
+      responses:
+        "200":
+          description: Content updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Content not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+    delete:
+      tags: [Menu Content]
+      operationId: deleteMenuContent
+      summary: Delete menu content
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+      responses:
+        "200":
+          description: Content deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Content not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /app/dashboard/content/{id}:
+    get:
+      tags: [Menu Content]
+      operationId: showMenuContent
+      summary: Get a menu content item by ID
+      security:
+        - sanctumBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Content retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/MenuContent"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Content not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /app/dashboard/superset:
+    get:
+      tags: [Superset]
+      operationId: listSupersets
+      summary: List all Superset connections
+      security:
+        - sanctumBearer: []
+      responses:
+        "200":
+          description: Superset connections retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Superset"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+    post:
+      tags: [Superset]
+      operationId: addSuperset
+      summary: Add a new Superset connection
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [host, username, password]
+              properties:
+                host:
+                  type: string
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+      responses:
+        "200":
+          description: Superset added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+    put:
+      tags: [Superset]
+      operationId: updateSuperset
+      summary: Update a Superset connection
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                host:
+                  type: string
+                username:
+                  type: string
+                password:
+                  type: string
+                  format: password
+              description: At least one of `host`, `username`, or `password` must be provided.
+      responses:
+        "200":
+          description: Superset updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Superset not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+    delete:
+      tags: [Superset]
+      operationId: deleteSuperset
+      summary: Delete a Superset connection
+      security:
+        - sanctumBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+      responses:
+        "200":
+          description: Superset deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Superset not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /app/dashboard/superset/{id}:
+    get:
+      tags: [Superset]
+      operationId: showSuperset
+      summary: Get a Superset connection by ID
+      security:
+        - sanctumBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Superset retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Superset"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Superset not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+
+  /app/dashboard/logs:
+    get:
+      tags: [Audit Logs]
+      operationId: listActivityLogs
+      summary: List activity logs with optional filters
+      security:
+        - sanctumBearer: []
+      parameters:
+        - name: log_name
+          in: query
+          schema:
+            type: string
+        - name: event
+          in: query
+          schema:
+            type: string
+        - name: causer_id
+          in: query
+          schema:
+            type: integer
+        - name: subject_type
+          in: query
+          schema:
+            type: string
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 15
+      responses:
+        "200":
+          description: Logs retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Activity"
+                  meta:
+                    type: object
+                    properties:
+                      current_page:
+                        type: integer
+                      per_page:
+                        type: integer
+                      total:
+                        type: integer
+                      last_page:
+                        type: integer
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /app/dashboard/logs/{id}:
+    get:
+      tags: [Audit Logs]
+      operationId: showActivityLog
+      summary: Get a single activity log by ID
+      security:
+        - sanctumBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Log retrieved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Activity"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Activity log not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
 
 components:
   securitySchemes:
@@ -234,6 +1259,7 @@ components:
       scheme: bearer
       bearerFormat: Reset token
       description: Password reset token returned by `/auth/validate-reset`.
+
   schemas:
     Message:
       type: object
@@ -241,9 +1267,18 @@ components:
       properties:
         message:
           type: string
+
+    Token:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 64
+          maxLength: 64
+
     ValidationError:
       type: object
-      description: Laravel validation error response
       required: [message, errors]
       properties:
         message:
@@ -255,16 +1290,155 @@ components:
             type: array
             items:
               type: string
+
+    Preference:
+      type: object
+      properties:
+        id:
+          type: integer
+        key:
+          type: string
+        value:
+          type: string
+          description: Text value, or the relative storage path for image preferences.
+        type:
+          type: string
+          enum: ["text", "image"]
+        url:
+          type: [string, "null"]
+          description: Public URL for image preferences; null for text preferences.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Menu:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          maxLength: 100
+        description:
+          type: string
+        visibility:
+          type: string
+          enum: ["public", "private", "off"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    MenuContent:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+        superset_id:
+          type: string
+          minLength: 36
+          maxLength: 36
+        menu_id:
+          type: integer
+        visibility:
+          type: string
+          enum: ["public", "private", "off"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Superset:
+      type: object
+      properties:
+        id:
+          type: integer
+        host:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+          description: Superset password as stored and returned by the current implementation.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Activity:
+      type: object
+      properties:
+        id:
+          type: integer
+        log_name:
+          type: [string, "null"]
+        description:
+          type: string
+        subject_type:
+          type: [string, "null"]
+        subject_id:
+          type: [integer, string, "null"]
+        causer_type:
+          type: [string, "null"]
+        causer_id:
+          type: [integer, string, "null"]
+        attribute_changes:
+          type: [object, "null"]
+          additionalProperties: true
+        properties:
+          type: [object, "null"]
+          additionalProperties: true
+        event:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
   responses:
     ValidationError:
       description: Request fields failed validation
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ValidationError'
+            $ref: "#/components/schemas/ValidationError"
+    UnprocessableEntity:
+      description: Request could not be processed (validation failure or image processing error)
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: "#/components/schemas/ValidationError"
+              - $ref: "#/components/schemas/Message"
     Unauthenticated:
       description: Missing or invalid Sanctum API token
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Message'
+            $ref: "#/components/schemas/Message"
+          example:
+            message: Unauthenticated.
+    Forbidden:
+      description: Authenticated user does not have the required role
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Message"
+          example:
+            message: "Forbidden: Insufficient permissions"

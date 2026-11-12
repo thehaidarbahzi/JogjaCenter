@@ -8,8 +8,10 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  RotateCw,
 } from 'lucide-vue-next'
 import { supersetService } from '@/services/supersetService'
+import { dashboardContentService } from '@/services/dashboardContentService'
 
 const router = useRouter()
 
@@ -23,38 +25,10 @@ export interface SupersetConnectionItem {
   updatedAt: string
 }
 
-const connections = ref<SupersetConnectionItem[]>([
-  {
-    id: 1,
-    idLabel: '—',
-    hostServer: 'bi.jogjakota.go.id',
-    username: 'svc_jogjacenter_prod',
-    passwordMasked: '••••••••',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-  {
-    id: 2,
-    idLabel: '—',
-    hostServer: 'superset.bappeda.go.id',
-    username: '—',
-    passwordMasked: '••••••••',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-  {
-    id: 3,
-    idLabel: '—',
-    hostServer: 'staging-bi.jogjakota.go.id',
-    username: '—',
-    passwordMasked: '••••••••',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-])
-
+const connections = ref<SupersetConnectionItem[]>([])
 const searchQuery = ref('')
 const isLoading = ref(false)
+const linkedDashboardCount = ref(0)
 
 onMounted(async () => {
   await loadConnections()
@@ -63,27 +37,35 @@ onMounted(async () => {
 async function loadConnections() {
   isLoading.value = true
   try {
-    const list = await supersetService.getAll()
+    const [list, dashboards] = await Promise.all([
+      supersetService.getAll().catch(() => []),
+      dashboardContentService.getAll().catch(() => []),
+    ])
+
     if (list && list.length > 0) {
       connections.value = list.map((item) => ({
         id: item.id,
-        idLabel: '—',
+        idLabel: `CONN-${String(item.id).padStart(2, '0')}`,
         hostServer: item.host,
         username: item.username,
         passwordMasked: '••••••••',
         createdAt: item.created_at ? new Date(item.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
         updatedAt: item.updated_at ? new Date(item.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
       }))
+    } else {
+      connections.value = []
     }
+
+    linkedDashboardCount.value = dashboards ? dashboards.length : 0
   } catch (err) {
-    // Keep local fallback list
+    console.warn('Gagal memuat koneksi Superset:', err)
   } finally {
     isLoading.value = false
   }
 }
 
-const totalKoneksi = computed(() => 12)
-const terkoneksiDenganDashboard = computed(() => 9)
+const totalKoneksi = computed(() => connections.value.length)
+const terkoneksiDenganDashboard = computed(() => Math.min(linkedDashboardCount.value, totalKoneksi.value > 0 ? totalKoneksi.value : 0))
 
 const filteredConnections = computed(() => {
   return connections.value.filter((item) => {
@@ -176,8 +158,8 @@ async function handleDelete(id: number, host: string) {
         <div class="min-w-[1050px]">
           <!-- Table Header -->
           <div class="bg-[#f1f5f9] border-b border-[#e2e8f0] h-[48px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
-            <div class="w-[48px] shrink-0">ID</div>
-            <div class="w-[290px] shrink-0">HOST SERVER</div>
+            <div class="w-[70px] shrink-0">ID</div>
+            <div class="w-[270px] shrink-0">HOST SERVER</div>
             <div class="w-[190px] shrink-0">USERNAME</div>
             <div class="w-[100px] shrink-0">PASSWORD</div>
             <div class="w-[130px] shrink-0">CREATED AT</div>
@@ -187,15 +169,23 @@ async function handleDelete(id: number, host: string) {
 
           <!-- Table Body Rows -->
           <div class="divide-y divide-[#e2e8f0]">
+            <div v-if="isLoading" class="py-[32px] text-center text-[#64748b] text-[14px]">
+              <RotateCw class="size-[16px] animate-spin inline mr-2" />
+              Memuat data koneksi Superset...
+            </div>
+            <div v-else-if="filteredConnections.length === 0" class="py-[32px] text-center text-[#64748b] text-[14px]">
+              Belum ada data koneksi Superset.
+            </div>
             <div
+              v-else
               v-for="item in filteredConnections"
               :key="item.id"
               class="border-b border-[#e2e8f0] h-[64px] px-[16px] gap-[8px] flex items-center hover:bg-slate-50/70 transition"
             >
-              <div class="w-[48px] shrink-0 text-[14px] font-medium text-[#0f172a]">
+              <div class="w-[70px] shrink-0 text-[14px] font-medium text-[#0f172a]">
                 {{ item.idLabel || item.id }}
               </div>
-              <div class="w-[290px] shrink-0 text-[12px] text-[#475569] truncate">
+              <div class="w-[270px] shrink-0 text-[12px] text-[#475569] truncate" :title="item.hostServer">
                 {{ item.hostServer }}
               </div>
               <div class="w-[190px] shrink-0 text-[14px] text-[#475569] truncate">

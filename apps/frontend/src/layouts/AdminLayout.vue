@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import logoUrl from '@/assets/logo.svg'
+import logoDefault from '@/assets/logo.svg'
 import { authService } from '@/services/authService'
 import { useAuth } from '@/composables/useAuth'
+import { usePreferencesStore } from '@/stores/preferencesStore'
 import {
   Home,
   LayoutDashboard,
@@ -16,11 +17,12 @@ import {
   History,
   ChevronDown,
   LogOut,
-  User as UserIcon,
+  ArrowLeft,
 } from 'lucide-vue-next'
 
 const router = useRouter()
 const route = useRoute()
+const preferencesStore = usePreferencesStore()
 
 const {
   currentUser,
@@ -28,7 +30,6 @@ const {
   isSuperadmin,
   isAdmin,
   canViewAdministration,
-  canManagePreferences,
   syncUserFromStorage,
   clearAuth,
 } = useAuth()
@@ -83,10 +84,31 @@ const visibleAdminNav = computed(() => {
   return []
 })
 
+// Halaman detail variant detection for sidebar back button
+const isDetailPage = computed(() => {
+  return !!(
+    route.params.topic ||
+    route.params.dashboardId ||
+    route.params.id ||
+    route.meta.isDetail ||
+    route.path.includes('/create') ||
+    route.path.includes('/edit') ||
+    route.path.includes('/invite')
+  )
+})
+
+function handleBack() {
+  if (window.history.length > 1) {
+    router.back()
+  } else {
+    router.push('/dashboard')
+  }
+}
+
 function isCurrentRoute(path: string): boolean {
   if (path === '/') return route.path === '/'
-  if (path === '/dashboard') return route.path === '/dashboard' || route.path.startsWith('/dashboard/')
-  return route.path.startsWith(path)
+  if (path === '/dashboard') return route.path === '/dashboard' || (route.path.startsWith('/dashboard/') && !isDetailPage.value)
+  return route.path === path || route.path.startsWith(path + '/')
 }
 
 async function handleLogout() {
@@ -98,31 +120,40 @@ async function handleLogout() {
 
 <template>
   <div class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans">
-    <!-- Topbar (Figma: Navy 900 #0f2260, h-[64px], px-[32px]) -->
-    <header class="h-[64px] bg-[#0f2260] text-white flex items-center justify-between px-[32px] sticky top-0 z-40 select-none border-b border-[#183278]">
+    <!-- Topbar -->
+    <header
+      class="h-[64px] text-white flex items-center justify-between px-[32px] sticky top-0 z-40 select-none border-b border-black/10 transition-colors"
+      :style="{ backgroundColor: preferencesStore.warna.secondary || '#0f2260' }"
+    >
       <!-- Left: Logo & Brand -->
       <div
-          @click="router.push('/dashboard')"
-          class="flex items-center gap-[12px] cursor-pointer hover:opacity-95 transition"
+        @click="router.push('/dashboard')"
+        class="flex items-center gap-[12px] cursor-pointer hover:opacity-95 transition"
       >
-        <img :src="logoUrl" alt="Jogja Center" class="h-[36px] w-[36px] object-contain shrink-0" />
-        <span class="font-semibold text-[16px] leading-[24px] text-white whitespace-nowrap">Jogja Center</span>
+        <img
+          :src="preferencesStore.identitas.logoUrl || logoDefault"
+          :alt="preferencesStore.identitas.appName || 'Jogja Center'"
+          class="h-[36px] w-[36px] object-contain shrink-0"
+        />
+        <span class="font-semibold text-[16px] leading-[24px] text-white whitespace-nowrap">
+          {{ preferencesStore.identitas.appName || 'Jogja Center' }}
+        </span>
       </div>
 
-      <!-- Right: User Profile Pill (Figma: bg-[#183278], rounded-[20px], pl-[6px] pr-[12px] py-[6px]) -->
+      <!-- Right: User Profile Pill -->
       <div v-if="isAuthenticated && currentUser" class="relative">
         <button
-            type="button"
-            @click="isUserMenuOpen = !isUserMenuOpen"
-            class="bg-[#183278] hover:bg-[#1f3f96] content-stretch cursor-pointer flex gap-[8px] items-center overflow-clip pl-[6px] pr-[12px] py-[6px] relative rounded-[20px] shrink-0 transition focus:outline-none"
+          type="button"
+          @click="isUserMenuOpen = !isUserMenuOpen"
+          class="bg-white/10 hover:bg-white/20 content-stretch cursor-pointer flex gap-[8px] items-center overflow-clip pl-[6px] pr-[12px] py-[6px] relative rounded-[20px] shrink-0 transition focus:outline-none"
         >
-          <!-- Initials Bubble (Figma: size-[28px], rounded-[14px], bg-[#fbf3dc], text-[#7a5600] text-[12px]) -->
+          <!-- Initials Bubble -->
           <div class="bg-[#fbf3dc] content-stretch flex items-center justify-center overflow-clip relative rounded-[14px] shrink-0 size-[28px]">
             <span class="font-normal text-[12px] leading-[18px] text-[#7a5600] whitespace-nowrap">
               {{ currentUser.initials }}
             </span>
           </div>
-          <!-- Username (Figma: text-[14px] font-medium text-white) -->
+          <!-- Username -->
           <span class="font-medium text-[14px] leading-[20px] text-white whitespace-nowrap">
             {{ currentUser.name }}
           </span>
@@ -130,35 +161,48 @@ async function handleLogout() {
           <ChevronDown class="size-[16px] text-white/80 shrink-0" />
         </button>
 
-        <!-- Dropdown Menu -->
+        <!-- Dropdown Menu (Figma: Account Menu 46:29384, w-[260px], rounded-[12px], p-[16px]) -->
         <div
-            v-if="isUserMenuOpen"
-            @click="isUserMenuOpen = false"
-            class="fixed inset-0 z-40"
+          v-if="isUserMenuOpen"
+          @click="isUserMenuOpen = false"
+          class="fixed inset-0 z-40"
         ></div>
         <div
-            v-if="isUserMenuOpen"
-            class="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-xl border border-slate-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100"
+          v-if="isUserMenuOpen"
+          class="absolute right-0 mt-2 w-[260px] bg-white rounded-[12px] shadow-lg border border-[#e2e8f0] p-[16px] z-50 animate-in fade-in zoom-in-95 duration-100 flex flex-col gap-[12px]"
         >
-          <div class="px-4 py-2 border-b border-slate-100">
-            <p class="text-xs font-semibold text-slate-900">{{ currentUser.name }}</p>
-            <p class="text-[11px] text-slate-500">Masuk sebagai {{ currentUser.role }}</p>
+          <!-- Account Header -->
+          <div class="flex gap-[12px] items-center w-full">
+            <div class="bg-[#fbf3dc] flex items-center justify-center rounded-full shrink-0 size-[40px]">
+              <span class="font-medium text-[14px] leading-[20px] text-[#7a5600]">
+                {{ currentUser.initials }}
+              </span>
+            </div>
+            <div class="flex flex-col flex-1 min-w-0">
+              <p class="font-medium text-[14px] leading-[20px] text-[#0f172a] truncate">
+                {{ currentUser.name }}
+              </p>
+              <p class="font-normal text-[12px] leading-[18px] text-[#64748b] truncate">
+                {{ currentUser.email || `${currentUser.name.toLowerCase().replace(/\s+/g, '')}@jogjakota.go.id` }}
+              </p>
+              <div class="mt-1">
+                <span class="bg-[#d6e9fd] text-[#0775c5] text-[12px] font-normal px-[8px] py-[2px] rounded-full inline-block">
+                  {{ currentUser.role === 'Superadmin' ? 'Super Admin' : currentUser.role }}
+                </span>
+              </div>
+            </div>
           </div>
-          <!-- Pengaturan Akun: Superadmin only -->
+
+          <!-- Divider -->
+          <div class="bg-[#e2e8f0] h-px w-full" />
+
+          <!-- Logout Button -->
           <button
-              v-if="canManagePreferences"
-              @click="router.push('/admin/preferences')"
-              class="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 flex items-center gap-2 cursor-pointer transition"
+            @click="handleLogout"
+            class="w-full text-left px-[12px] h-[40px] rounded-[8px] text-[14px] font-medium text-[#d33027] hover:bg-[#ffece9] flex items-center gap-[8px] cursor-pointer transition"
           >
-            <UserIcon class="w-3.5 h-3.5 text-slate-400" />
-            <span>Pengaturan Akun</span>
-          </button>
-          <button
-              @click="handleLogout"
-              class="w-full text-left px-4 py-2 text-xs text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer transition border-t border-slate-100 mt-1"
-          >
-            <LogOut class="w-3.5 h-3.5 text-rose-500" />
-            <span>Keluar Sesi</span>
+            <LogOut class="size-[20px] text-[#d33027] shrink-0" />
+            <span>Keluar</span>
           </button>
         </div>
       </div>
@@ -166,9 +210,10 @@ async function handleLogout() {
       <!-- Guest / Not Logged In: Show Login Button -->
       <div v-else class="flex items-center gap-3">
         <button
-            type="button"
-            @click="router.push('/login')"
-            class="rounded-[8px] bg-[#2952cc] hover:bg-blue-700 px-[20px] py-[8px] text-[14px] font-medium text-white transition cursor-pointer"
+          type="button"
+          @click="router.push('/login')"
+          class="rounded-[8px] px-[20px] py-[8px] text-[14px] font-medium text-white transition cursor-pointer shadow-xs hover:brightness-110 active:brightness-95"
+          :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
         >
           Login
         </button>
@@ -177,30 +222,43 @@ async function handleLogout() {
 
     <!-- Main Workspace Area -->
     <div class="flex-1 flex overflow-hidden">
-      <!-- Admin Sidebar (Figma: w-[240px], p-[12px], bg-white, border-r border-[#e2e8f0], gap-[4px]) -->
+      <!-- Admin Sidebar -->
       <aside class="w-[240px] bg-white border-r border-[#e2e8f0] flex flex-col shrink-0 p-[12px] gap-[4px] select-none">
+        <!-- Back Section -->
+        <div v-if="isDetailPage" class="flex flex-col gap-[8px] items-start w-full mb-[4px]">
+          <button
+            type="button"
+            @click="handleBack"
+            class="flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] bg-white hover:bg-[#f1f5f9] text-[#475569] transition cursor-pointer relative overflow-hidden"
+          >
+            <div class="w-[3px] h-[24px] rounded-[2px] bg-[#c9971c] shrink-0 opacity-0" />
+            <ArrowLeft class="size-[20px] shrink-0 text-[#475569]" />
+            <span class="truncate">Kembali</span>
+          </button>
+          <div class="bg-[#e2e8f0] h-px w-full" />
+        </div>
+
         <!-- Group 1: Umum (Homepage & Dashboard) -->
         <div class="flex flex-col gap-[4px] items-start w-full">
           <router-link
-              v-for="item in generalNav"
-              :key="item.path"
-              :to="item.path"
-              :class="[
+            v-for="item in generalNav"
+            :key="item.path"
+            :to="item.path"
+            :class="[
               isCurrentRoute(item.path)
                 ? 'bg-[#fbf3dc] text-[#7a5600]'
-                : 'bg-white hover:bg-slate-50 text-[#475569]',
+                : 'bg-white hover:bg-[#f1f5f9] text-[#475569]',
               'flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] transition cursor-pointer relative overflow-hidden'
             ]"
           >
-            <!-- Active Indicator Pill (w-[3px] h-[24px] rounded-[2px] bg-[#c9971c]) -->
             <div
-                class="w-[3px] h-[24px] rounded-[2px] bg-[#c9971c] shrink-0 transition-opacity"
-                :class="isCurrentRoute(item.path) ? 'opacity-100' : 'opacity-0'"
+              class="w-[3px] h-[24px] rounded-[2px] bg-[#c9971c] shrink-0 transition-opacity"
+              :class="isCurrentRoute(item.path) ? 'opacity-100' : 'opacity-0'"
             />
             <component
-                :is="item.icon"
-                class="size-[20px] shrink-0"
-                :class="isCurrentRoute(item.path) ? 'text-[#7a5600]' : 'text-[#475569]'"
+              :is="item.icon"
+              class="size-[20px] shrink-0"
+              :class="isCurrentRoute(item.path) ? 'text-[#7a5600]' : 'text-[#475569]'"
             />
             <span class="truncate">{{ item.name }}</span>
           </router-link>
@@ -208,7 +266,7 @@ async function handleLogout() {
 
         <!-- Administrasi Section -->
         <div v-if="canViewAdministration && visibleAdminNav.length > 0" class="flex flex-col gap-[4px] items-start w-full">
-          <!-- Divider (h-[25px]) -->
+          <!-- Divider -->
           <div class="flex flex-col h-[25px] items-start justify-center w-full">
             <div class="bg-[#e2e8f0] h-px w-full" />
           </div>
@@ -220,40 +278,34 @@ async function handleLogout() {
             </span>
           </div>
 
-          <!-- Group 2: Admin Nav Items -->
-          <div class="flex flex-col gap-[4px] items-start w-full">
-            <router-link
-                v-for="item in visibleAdminNav"
-                :key="item.path"
-                :to="item.path"
-                :class="[
-                isCurrentRoute(item.path)
-                  ? 'bg-[#fbf3dc] text-[#7a5600]'
-                  : 'bg-white hover:bg-slate-50 text-[#475569]',
-                'flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] transition cursor-pointer relative overflow-hidden'
-              ]"
-            >
-              <!-- Active Indicator Pill -->
-              <div
-                  class="w-[3px] h-[24px] rounded-[2px] bg-[#c9971c] shrink-0 transition-opacity"
-                  :class="isCurrentRoute(item.path) ? 'opacity-100' : 'opacity-0'"
-              />
-              <component
-                  :is="item.icon"
-                  class="size-[20px] shrink-0"
-                  :class="isCurrentRoute(item.path) ? 'text-[#7a5600]' : 'text-[#475569]'"
-              />
-              <span class="truncate">{{ item.name }}</span>
-            </router-link>
-          </div>
+          <!-- Administrasi Nav Items -->
+          <router-link
+            v-for="item in visibleAdminNav"
+            :key="item.path"
+            :to="item.path"
+            :class="[
+              isCurrentRoute(item.path)
+                ? 'bg-[#fbf3dc] text-[#7a5600]'
+                : 'bg-white hover:bg-[#f1f5f9] text-[#475569]',
+              'flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] transition cursor-pointer relative overflow-hidden'
+            ]"
+          >
+            <div
+              class="w-[3px] h-[24px] rounded-[2px] bg-[#c9971c] shrink-0 transition-opacity"
+              :class="isCurrentRoute(item.path) ? 'opacity-100' : 'opacity-0'"
+            />
+            <component
+              :is="item.icon"
+              class="size-[20px] shrink-0"
+              :class="isCurrentRoute(item.path) ? 'text-[#7a5600]' : 'text-[#475569]'"
+            />
+            <span class="truncate">{{ item.name }}</span>
+          </router-link>
         </div>
-
-        <!-- Fill Spacer (Figma: flex-1) -->
-        <div class="flex-1 min-h-[20px]" />
       </aside>
 
-      <!-- Active Content View Port -->
-      <main class="flex-1 overflow-y-auto p-[32px] w-full bg-[#f8fafc]">
+      <!-- Content View Container -->
+      <main class="flex-1 overflow-y-auto p-[24px] sm:p-[32px] bg-[#f8fafc]">
         <router-view />
       </main>
     </div>

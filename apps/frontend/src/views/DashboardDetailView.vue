@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Lock } from 'lucide-vue-next'
+import { Lock, Loader2 } from 'lucide-vue-next'
+import { embedDashboard } from '@superset-ui/embedded-sdk'
 import { useAuth } from '@/composables/useAuth'
 import { dashboardContentService } from '@/services/dashboardContentService'
+import { supersetService } from '@/services/supersetService'
 
 const route = useRoute()
 const router = useRouter()
@@ -25,6 +27,7 @@ const dynamicDashboard = ref<{
   name?: string
   description?: string
   visibility?: 'public' | 'private' | 'off'
+  superset_id?: string
 } | null>(null)
 
 const isKnownPrivateSlug = computed(() => {
@@ -67,13 +70,80 @@ const description = computed(() => {
   return `Pantau visualisasi dan metrik analitik ${dashboardTitle.value} di Daerah Istimewa Yogyakarta.`
 })
 
-const iframeStandinUrl = '/dashboard.png'
+// Extract UUID from superset_id if it's an embedded dashboard
+const embeddedDashboardId = computed(() => {
+  const raw = dynamicDashboard.value?.superset_id?.trim()
+  if (!raw) return null
+  const match = raw.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  return match ? match[0] : null
+})
+
+const supersetDomain = computed(() => {
+  const raw = dynamicDashboard.value?.superset_id?.trim()
+  if (raw && (raw.startsWith('http://') || raw.startsWith('https://'))) {
+    try {
+      return new URL(raw).origin
+    } catch {
+      // ignore
+    }
+  }
+  return 'https://e393148c.us2a.app.preset.io'
+})
+
+const standardIframeUrl = computed(() => {
+  // Only use standard iframe if it's NOT an embedded guest SDK dashboard
+  if (embeddedDashboardId.value) return ''
+  const sid = dynamicDashboard.value?.superset_id?.trim()
+  if (sid && (sid.startsWith('http://') || sid.startsWith('https://'))) {
+    const separator = sid.includes('?') ? '&' : '?'
+    return sid.includes('standalone=') ? sid : `${sid}${separator}standalone=true`
+  }
+  return ''
+})
+
+const supersetContainerRef = ref<HTMLElement | null>(null)
+const isEmbedding = ref(false)
+const embedError = ref<string | null>(null)
+
+async function mountEmbeddedSuperset() {
+  if (!embeddedDashboardId.value) return
+  await nextTick()
+  if (!supersetContainerRef.value) return
+
+  supersetContainerRef.value.innerHTML = ''
+  isEmbedding.value = true
+  embedError.value = null
+
+  try {
+    await embedDashboard({
+      id: embeddedDashboardId.value,
+      supersetDomain: supersetDomain.value,
+      mountPoint: supersetContainerRef.value,
+      fetchGuestToken: async () => {
+        const res = await supersetService.fetchGuestToken(embeddedDashboardId.value!)
+        return res.token
+      },
+      dashboardUiConfig: {
+        hideTitle: true,
+        hideTab: false,
+        hideChartControls: false,
+        filters: {
+          expanded: false,
+        },
+      },
+    })
+  } catch (err: any) {
+    console.error('Failed to embed Superset dashboard:', err)
+    embedError.value = err?.message || 'Gagal memuat visualisasi dashboard.'
+  } finally {
+    isEmbedding.value = false
+  }
+}
 
 async function loadDynamicContent() {
   const id = dashboardIdParam.value
   if (!id) return
 
-  // If id is numeric or can be queried
   try {
     const isNum = !isNaN(Number(id))
     if (isNum) {
@@ -83,6 +153,7 @@ async function loadDynamicContent() {
           name: item.name,
           description: item.description,
           visibility: item.visibility,
+          superset_id: item.superset_id,
         }
       }
     } else {
@@ -93,11 +164,16 @@ async function loadDynamicContent() {
           name: matched.name,
           description: matched.description,
           visibility: matched.visibility,
+          superset_id: matched.superset_id,
         }
       }
     }
   } catch {
     // Rely on fallback slug
+  }
+
+  if (embeddedDashboardId.value) {
+    await mountEmbeddedSuperset()
   }
 }
 
@@ -117,6 +193,12 @@ watch(
   },
   { immediate: true }
 )
+
+watch(embeddedDashboardId, async (newVal) => {
+  if (newVal) {
+    await mountEmbeddedSuperset()
+  }
+})
 
 onMounted(async () => {
   await loadDynamicContent()
@@ -139,7 +221,7 @@ onMounted(async () => {
       </nav>
 
       <!-- Detail Heading matching Figma Node 1:5803 -->
-      <div class="flex items-center gap-[12px] mt-2">
+      <div class="flex items-center gap-[12px] mt-2 flex-wrap">
         <h1 class="text-[28px] font-bold leading-[36px] tracking-tight text-[#0f172a]">
           {{ dashboardTitle }}
         </h1>
@@ -188,14 +270,62 @@ onMounted(async () => {
     <!-- Embedded Dashboard Container matching Figma Node 1:5810 -->
     <div
       v-else
-      class="w-full bg-white rounded-[12px] border border-[#e2e8f0] overflow-hidden shadow-xs"
+      class="w-full bg-white rounded-[12px] border border-[#e2e8f0] overflow-hidden shadow-xs flex flex-col relative"
     >
+      <!-- Loading state during guest embedding handshake -->
+      <div
+        v-if="isEmbedding"
+        class="absolute inset-0 bg-white/80 backdrop-blur-xs flex flex-col items-center justify-center z-10 space-y-2"
+      >
+        <Loader2 class="size-8 text-[#2952cc] animate-spin" />
+        <span class="text-[13px] text-[#64748b] font-medium">Menghubungkan visualisasi Superset...</span>
+      </div>
+
+      <!-- Error notice if embedding failed -->
+      <div
+        v-if="embedError"
+        class="p-4 bg-amber-50 border-b border-amber-200 text-amber-800 text-[13px] flex items-center justify-between"
+      >
+        <span>{{ embedError }}</span>
+        <button
+          type="button"
+          @click="mountEmbeddedSuperset"
+          class="underline hover:text-amber-900 font-medium ml-4 cursor-pointer"
+        >
+          Coba Lagi
+        </button>
+      </div>
+
+      <!-- Superset Embedded SDK mount point -->
+      <div
+        v-if="embeddedDashboardId"
+        ref="supersetContainerRef"
+        class="w-full min-h-[820px] bg-white superset-embed-wrapper"
+      ></div>
+
+      <!-- Fallback standard iframe for non-guest-token URLs -->
       <iframe
-        :src="iframeStandinUrl"
+        v-else-if="standardIframeUrl"
+        :src="standardIframeUrl"
         class="w-full h-[820px] border-0 bg-white"
         loading="lazy"
         allowfullscreen
       ></iframe>
+
+      <!-- Blank container when no superset ID / URL is provided -->
+      <div
+        v-else
+        class="w-full h-[820px] bg-white"
+      ></div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.superset-embed-wrapper :deep(iframe) {
+  width: 100% !important;
+  height: 820px !important;
+  border: 0 !important;
+  display: block;
+}
+</style>

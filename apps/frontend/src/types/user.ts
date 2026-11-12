@@ -21,9 +21,11 @@ export interface InviteUserPayload {
 }
 
 export interface EditUserPayload {
-    name: string
-    email: string
-    role: string
-    unitKerja: string
-    isActive: boolean
+    name?: string
+    fullname?: string
+    email?: string
+    role?: string
+    role_id?: number | string
+    unitKerja?: string
+    isActive?: boolean
 }

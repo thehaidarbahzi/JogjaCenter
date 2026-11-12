@@ -11,16 +11,31 @@ class MenuController extends Controller
     public function add(Request $request)
     {
         $validation = $request->validate([
-            "name" => ["required", "string"],
-            "description" => ["required", "string"],
+            "name" => ["required", "string", "max:100"],
+            "description" => ["nullable", "string", "max:1000"],
             "visibility" => ["required", "in:public,private,off"],
         ]);
 
-        Menu::create([
+        $menu = Menu::create([
             "name" => $validation["name"],
-            "description" => $validation["description"],
+            "description" => $validation["description"] ?? "",
             "visibility" => $validation["visibility"],
         ]);
+
+        try {
+            activity("kategori")
+                ->causedBy($request->user())
+                ->performedOn($menu)
+                ->event("created")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "attributes" => $menu->toArray(),
+                ])
+                ->log("Menambahkan kategori baru: " . $menu->name);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             ["message" => "Menu added successfully."],
@@ -32,10 +47,11 @@ class MenuController extends Controller
     {
         $validation = $request->validate([
             "id" => ["required", "string"],
-            "name" => ["required_without:description,visibility", "string"],
-            "description" => ["required_without:name,visibility", "string"],
+            "name" => ["sometimes", "nullable", "string", "max:100"],
+            "description" => ["sometimes", "nullable", "string", "max:1000"],
             "visibility" => [
-                "required_without:name,description",
+                "sometimes",
+                "nullable",
                 "in:public,private,off",
             ],
         ]);
@@ -49,11 +65,30 @@ class MenuController extends Controller
             );
         }
 
+        $oldAttributes = $menu->toArray();
+
         $menu->update(
             collect($validation)
                 ->only(["name", "description", "visibility"])
+                ->filter(fn($val) => $val !== null)
                 ->all(),
         );
+
+        try {
+            activity("kategori")
+                ->causedBy($request->user())
+                ->performedOn($menu)
+                ->event("updated")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "old" => $oldAttributes,
+                    "attributes" => $menu->fresh()->toArray(),
+                ])
+                ->log("Memperbarui kategori: " . $menu->name);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json([
             "message" => "Menu updated successfully.",
@@ -66,18 +101,33 @@ class MenuController extends Controller
             "id" => ["required", "string"],
         ]);
 
-        $findExist = Menu::where([
-            "id" => $validation["id"],
-        ])->exists();
+        $menu = Menu::find((int) $validation["id"]);
 
-        if (!$findExist) {
+        if (!$menu) {
             return response()->json(
                 ["message" => "Menu does not exist."],
                 Response::HTTP_NOT_FOUND,
             );
         }
 
-        Menu::destroy((int) $validation["id"]);
+        $oldAttributes = $menu->toArray();
+        $menuName = $menu->name;
+
+        $menu->delete();
+
+        try {
+            activity("kategori")
+                ->causedBy($request->user())
+                ->event("deleted")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "old" => $oldAttributes,
+                ])
+                ->log("Menghapus kategori: " . $menuName);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             ["message" => "Menu deleted successfully."],

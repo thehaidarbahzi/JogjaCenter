@@ -16,6 +16,7 @@ import {
   Check,
 } from 'lucide-vue-next'
 import { preferenceService, type PreferenceItem } from '@/services/preferenceService'
+import { usePreferencesStore } from '@/stores/preferencesStore'
 
 type PreferenceTab = 'identitas' | 'warna' | 'banner' | 'footer' | 'metadata'
 const activeTab = ref<PreferenceTab>('identitas')
@@ -24,12 +25,18 @@ const isSaving = ref(false)
 const saveSuccess = ref(false)
 const isDirty = ref(false)
 const prefList = ref<PreferenceItem[]>([])
+const preferencesStore = usePreferencesStore()
+const logoInputRef = ref<HTMLInputElement | null>(null)
+const faviconInputRef = ref<HTMLInputElement | null>(null)
+const bannerInputRef = ref<HTMLInputElement | null>(null)
 
 // 1. Identitas Form
 const identitasForm = ref({
   appName: 'Jogja Center',
+  logoUrl: '',
   logoName: 'logo-jogjacenter.svg',
   logoSize: '184 KB',
+  faviconUrl: '',
   faviconName: 'favicon.ico',
   faviconSize: '12 KB',
 })
@@ -59,6 +66,7 @@ const bannerForm = ref({
     'Jelajahi data pembangunan Daerah Istimewa Yogyakarta yang terbuka, akurat, dan mudah dipahami.',
   ctaText: 'Lihat dashboard',
   isEnabled: true,
+  imageUrl: '',
   imageName: 'banner-hero-diy.webp',
   imageSize: '1.4 MB',
 })
@@ -112,6 +120,60 @@ onMounted(async () => {
   }
 })
 
+function triggerLogoUpload() {
+  logoInputRef.value?.click()
+}
+
+function triggerFaviconUpload() {
+  faviconInputRef.value?.click()
+}
+
+function triggerBannerUpload() {
+  bannerInputRef.value?.click()
+}
+
+function handleLogoChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (!file) return
+  identitasForm.value.logoName = file.name
+  identitasForm.value.logoSize = `${Math.round(file.size / 1024)} KB`
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    identitasForm.value.logoUrl = e.target?.result as string
+    markDirty()
+  }
+  reader.readAsDataURL(file)
+}
+
+function handleFaviconChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (!file) return
+  identitasForm.value.faviconName = file.name
+  identitasForm.value.faviconSize = `${Math.round(file.size / 1024)} KB`
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    identitasForm.value.faviconUrl = e.target?.result as string
+    markDirty()
+  }
+  reader.readAsDataURL(file)
+}
+
+function handleBannerChange(event: Event) {
+  const target = event.target as HTMLInputElement
+  const file = target.files?.[0]
+  if (!file) return
+  bannerForm.value.imageName = file.name
+  bannerForm.value.imageSize = `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    bannerForm.value.imageUrl = e.target?.result as string
+    markDirty()
+  }
+  reader.readAsDataURL(file)
+}
+
 function markDirty() {
   isDirty.value = true
 }
@@ -123,14 +185,19 @@ async function handleSave() {
   try {
     if (activeTab.value === 'identitas') {
       await preferenceService.upsert('identitas', identitasForm.value, prefList.value)
+      await preferencesStore.saveSection('identitas', identitasForm.value)
     } else if (activeTab.value === 'warna') {
       await preferenceService.upsert('warna', warnaForm.value, prefList.value)
+      await preferencesStore.saveSection('warna', warnaForm.value)
     } else if (activeTab.value === 'banner') {
       await preferenceService.upsert('banner', bannerForm.value, prefList.value)
+      await preferencesStore.saveSection('banner', bannerForm.value)
     } else if (activeTab.value === 'footer') {
       await preferenceService.upsert('footer', footerForm.value, prefList.value)
+      await preferencesStore.saveSection('footer', footerForm.value)
     } else if (activeTab.value === 'metadata') {
       await preferenceService.upsert('metadata', metadataForm.value, prefList.value)
+      await preferencesStore.saveSection('metadata', metadataForm.value)
     }
 
     try {
@@ -325,8 +392,16 @@ function handleResetWarna() {
                 <div class="text-[11px] text-slate-500">{{ identitasForm.logoName }} • {{ identitasForm.logoSize }}</div>
               </div>
             </div>
+            <input
+              type="file"
+              ref="logoInputRef"
+              @change="handleLogoChange"
+              class="hidden"
+              accept="image/*"
+            />
             <button
               type="button"
+              @click="triggerLogoUpload"
               class="px-3 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 transition cursor-pointer"
             >
               Ganti
@@ -344,8 +419,16 @@ function handleResetWarna() {
                 <div class="text-[11px] text-slate-500">{{ identitasForm.faviconName }} • {{ identitasForm.faviconSize }}</div>
               </div>
             </div>
+            <input
+              type="file"
+              ref="faviconInputRef"
+              @change="handleFaviconChange"
+              class="hidden"
+              accept="image/*"
+            />
             <button
               type="button"
+              @click="triggerFaviconUpload"
               class="px-3 py-1.5 rounded-md border border-slate-200 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 transition cursor-pointer"
             >
               Ganti
@@ -406,7 +489,7 @@ function handleResetWarna() {
           </p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="space-y-4">
           <!-- Primer -->
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1.5">Warna primer</label>
@@ -581,7 +664,17 @@ function handleResetWarna() {
         </div>
 
         <!-- Banner Image Upload -->
-        <div class="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-center space-y-2">
+        <div
+          @click="triggerBannerUpload"
+          class="p-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 text-center space-y-2 cursor-pointer hover:bg-slate-100/70 transition"
+        >
+          <input
+            type="file"
+            ref="bannerInputRef"
+            @change="handleBannerChange"
+            class="hidden"
+            accept="image/*"
+          />
           <UploadCloud class="h-6 w-6 text-slate-400 mx-auto" />
           <div class="text-xs font-semibold text-slate-700">Unggah atau ganti gambar</div>
           <p class="text-[11px] text-slate-500">

@@ -17,16 +17,24 @@ Route::prefix("auth")->group(function () {
     Route::post("/request-reset", [AuthController::class, "generateReset"]);
     Route::post("/validate-reset", [AuthController::class, "validateReset"]);
     Route::post("/reset", [AuthController::class, "resetUser"]);
+    Route::post("/register/validate", [UserController::class, "validateInvitation"]);
+    Route::post("/register", [UserController::class, "acceptInvitation"]);
     Route::post("/register/invitation/{invitationId?}", [
         UserController::class,
         "acceptInvitation",
     ]);
 });
 
-// Public read access to menus and dashboard contents (Visitor and User)
-Route::prefix("app/dashboard")->group(function () {
-    Route::get("/menu/{id?}", [MenuController::class, "show"]);
-    Route::get("/content/{id?}", [MenuContentController::class, "show"]);
+// Public read access to menus, dashboard contents, and preferences (Visitor and User)
+Route::prefix("app")->group(function () {
+    Route::prefix("dashboard")->group(function () {
+        Route::get("/menu/{id?}", [MenuController::class, "show"]);
+        Route::get("/content/{id?}", [MenuContentController::class, "show"]);
+        Route::match(["get", "post"], "/guest-token", [SupersetController::class, "guestToken"]);
+    });
+    Route::prefix("setting")->group(function () {
+        Route::get("/preference/{id?}", [PreferenceController::class, "show"]);
+    });
 });
 
 Route::middleware("auth:sanctum")->group(function () {
@@ -35,17 +43,10 @@ Route::middleware("auth:sanctum")->group(function () {
     });
 });
 
-// Superadmin-only management endpoints
+// Superadmin-only role assignment & management
 Route::middleware(["auth:sanctum", "role:superadmin"])->group(function () {
     Route::prefix("app")->group(function () {
-        // User management & invitations
         Route::prefix("user")->group(function () {
-            Route::get("/", [UserController::class, "index"]);
-            Route::post("/invite", [UserController::class, "invite"]);
-            Route::get("/{id}", [UserController::class, "show"]);
-            Route::put("/{id}", [UserController::class, "update"]);
-            Route::delete("/{id}", [UserController::class, "destroy"]);
-
             // Assign / remove roles for users (AssignRoleController)
             Route::post("/role/assign", [AssignRoleController::class, "assign"]);
             Route::post("/role/remove", [AssignRoleController::class, "remove"]);
@@ -64,8 +65,22 @@ Route::middleware(["auth:sanctum", "role:superadmin"])->group(function () {
             Route::post("/", [RoleController::class, "store"]);
             Route::get("/{role}", [RoleController::class, "show"]);
         });
+    });
+});
 
-        // System preferences
+// Dynamic management endpoints: Superadmin and Admin (subject to dynamic RBAC matrix in RequireRole)
+Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () {
+    Route::prefix("app")->group(function () {
+        // User management & invitations (governed by 'user' module permissions)
+        Route::prefix("user")->group(function () {
+            Route::get("/", [UserController::class, "index"]);
+            Route::post("/invite", [UserController::class, "invite"]);
+            Route::get("/{id}", [UserController::class, "show"]);
+            Route::put("/{id}", [UserController::class, "update"]);
+            Route::delete("/{id}", [UserController::class, "destroy"]);
+        });
+
+        // System preferences (governed by 'preferensi' module permissions)
         Route::prefix("setting")->group(function () {
             Route::post("/preference", [PreferenceController::class, "add"]);
             Route::put("/preference", [PreferenceController::class, "update"]);
@@ -79,17 +94,7 @@ Route::middleware(["auth:sanctum", "role:superadmin"])->group(function () {
             ]);
         });
 
-        // Create Parent Menu / Category
-        Route::prefix("dashboard")->group(function () {
-            Route::post("/menu", [MenuController::class, "add"]);
-        });
-    });
-});
-
-// Operational features: accessible by Superadmin and Admin
-Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () {
-    Route::prefix("app")->group(function () {
-        // Superset routes (under setting for frontend compatibility, and dashboard alias)
+        // Superset routes (governed by 'superset' module permissions)
         Route::prefix("setting")->group(function () {
             Route::post("/superset", [SupersetController::class, "add"]);
             Route::put("/superset", [SupersetController::class, "update"]);
@@ -104,7 +109,7 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
         });
 
         Route::prefix("dashboard")->group(function () {
-            // Activity / Audit logs endpoint
+            // Activity / Audit logs endpoint (governed by 'log' module permissions)
             Route::get("/logs/{id?}", [ActivityController::class, "show"]);
 
             // Superset alias under dashboard
@@ -119,11 +124,12 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
                 "show",
             ]);
 
-            // Menu (Categories / Parent) endpoints
+            // Menu (Categories / Parent) endpoints: create, update, delete (governed by 'dashboard' module)
+            Route::post("/menu", [MenuController::class, "add"]);
             Route::put("/menu", [MenuController::class, "update"]);
             Route::delete("/menu", [MenuController::class, "delete"]);
 
-            // Menu Content (Dashboards) endpoints
+            // Menu Content (Dashboards) endpoints (governed by 'dashboard' module)
             Route::post("/content", [MenuContentController::class, "add"]);
             Route::put("/content", [
                 MenuContentController::class,

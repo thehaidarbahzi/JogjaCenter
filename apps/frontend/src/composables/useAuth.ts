@@ -65,9 +65,9 @@ export function useAuth() {
   const canManageUsers = computed(() => isSuperadmin.value)
   const canManageRoles = computed(() => isSuperadmin.value)
   const canManagePreferences = computed(() => isSuperadmin.value)
-  const canCreateParent = computed(() => isSuperadmin.value) // Hidden for Admin and User
 
   // Operational features: Superadmin & Admin
+  const canCreateParent = computed(() => isSuperadmin.value || isAdmin.value)
   const canViewParents = computed(() => isSuperadmin.value || isAdmin.value)
   const canEditParent = computed(() => isSuperadmin.value || isAdmin.value)
   const canDeleteParent = computed(() => isSuperadmin.value || isAdmin.value)

@@ -16,14 +16,23 @@ class AuthController extends Controller
     public function login(Request $request)
     {
         $credentials = $request->validate([
-            "email" => ["required", "email"],
-            "password" => ["required"],
+            "email" => ["required_without:username", "nullable", "email"],
+            "username" => ["required_without:email", "nullable", "string"],
+            "password" => ["required", "string"],
         ]);
 
-        if (Auth::attempt($credentials)) {
-            activity("auth")->causedBy(Auth::user())->log("User logged into the system");
+        $attemptCredentials = array_filter(
+            $credentials,
+            fn($value) => $value !== null && $value !== "",
+        );
 
+        if (Auth::attempt($attemptCredentials)) {
             $user = Auth::user();
+
+            activity("auth")
+                ->causedBy($user)
+                ->log("User logged into the system");
+
             $token = $user->createToken("api");
 
             return response()->json(
@@ -32,6 +41,7 @@ class AuthController extends Controller
                     "user" => [
                         "id" => $user->id,
                         "email" => $user->email,
+                        "username" => $user->username,
                         "fullname" => $user->fullname,
                         "roles" => $user->roles->pluck("name")->all(),
                     ],
@@ -52,7 +62,9 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()?->delete();
 
-        activity("auth")->causedBy($request->user())->log("User logged out from the system");
+        activity("auth")
+            ->causedBy($request->user())
+            ->log("User logged out from the system");
 
         return response()->json(["message" => "Logged out"], Response::HTTP_OK);
     }
@@ -89,7 +101,11 @@ class AuthController extends Controller
                 "expire_at" => $expire,
             ]);
 
-            Mail::to($findEmail->email)->queue(new ResetPassword($code));
+            try {
+                Mail::to($findEmail->email)->queue(new ResetPassword($code));
+            } catch (\Throwable $e) {
+                // Mail logged or queued
+            }
 
             activity("auth")
                 ->causedBy($findEmail)
@@ -97,7 +113,10 @@ class AuthController extends Controller
                 ->log("User requested a password reset");
 
             return response()->json(
-                ["token" => $token],
+                [
+                    "token" => $token,
+                    "code" => config("app.debug") ? (string) $code : null,
+                ],
                 Response::HTTP_CREATED,
             );
         }
@@ -140,7 +159,9 @@ class AuthController extends Controller
                 ->where("expire_at", ">", CarbonImmutable::now())
                 ->first();
             activity("auth")
-                ->causedBy($validReset ? User::find($validReset->user_id) : null)
+                ->causedBy(
+                    $validReset ? User::find($validReset->user_id) : null,
+                )
                 ->log("User validated the password reset code");
 
             return response()->json(

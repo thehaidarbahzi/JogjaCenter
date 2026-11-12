@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff } from 'lucide-vue-next'
 import logoUrl from '@/assets/logo.svg'
-import tuguJogjaUrl from '@/assets/tugujogja.png'
+import tuguJogjaUrl from '@/assets/tugu-jogja.svg'
 import { authService } from '@/services/authService'
 
 const router = useRouter()
@@ -250,22 +250,17 @@ async function handleLogin() {
           </div>
         </form>
       </div>
-
-      <!-- Footer Brand Copyright -->
-      <div class="text-[12px] text-[#64748b] pt-4 text-center sm:text-left">
-        © 2026 Pemerintah Daerah Daerah Istimewa Yogyakarta. Seluruh hak cipta dilindungi.
-      </div>
     </div>
 
     <!-- Right Column: Brand Area (Figma Node I1:1413;282:291) -->
     <div class="hidden lg:flex lg:w-1/2 bg-[#0f2260] relative overflow-hidden flex-col items-center justify-between p-12 lg:p-16 select-none">
       <div class="w-full flex-1 flex flex-col items-center justify-center">
-        <!-- Tugu Jogja Artwork Placeholder (Figma Node I1:1413;282:292) -->
-        <div class="w-[360px] max-w-full h-[420px] flex items-center justify-center mb-8">
+        <!-- Tugu Jogja Artwork Vector SVG (Figma Node I1:1413;282:292) -->
+        <div class="w-[380px] max-w-full h-[440px] flex items-center justify-center mb-8 relative">
           <img
             :src="tuguJogjaUrl"
             alt="Tugu Yogyakarta"
-            class="max-h-[400px] w-auto max-w-full object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.35)]"
+            class="max-h-[420px] w-auto max-w-full object-contain filter drop-shadow-[0_20px_40px_rgba(0,0,0,0.45)]"
           />
         </div>
 

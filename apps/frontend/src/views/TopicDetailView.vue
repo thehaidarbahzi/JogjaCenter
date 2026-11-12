@@ -7,44 +7,57 @@ import { useAuth } from '@/composables/useAuth'
 import {
   ChevronDown,
   Check,
-  Search,
   Lock,
   Clock3,
+  FolderOpen,
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
-const { isAuthenticated } = useAuth()
+const { isAuthenticated, isAdmin, isSuperadmin } = useAuth()
 
 const topicId = computed(() => (route.params.topic as string) || 'pariwisata')
+const matchingMenuName = ref('')
+const isBackendCategory = ref(false)
+const isLoading = ref(true)
+
 const topicTitle = computed(() => {
-  const t = topicId.value
+  if (matchingMenuName.value) return matchingMenuName.value
+  const t = topicId.value.replace(/-/g, ' ')
   return t.charAt(0).toUpperCase() + t.slice(1)
 })
 
-const searchQuery = ref('')
+const searchInput = ref('')
+const activeSearch = ref('')
 const selectedStatus = ref<'all' | 'public' | 'private'>('all')
 const isStatusDropdownOpen = ref(false)
 const statusDropdownRef = ref<HTMLElement | null>(null)
 
-// If user logs out or is not authenticated, prevent staying on 'private' filter
-watch(isAuthenticated, (authenticated) => {
-  if (!authenticated && selectedStatus.value === 'private') {
-    selectedStatus.value = 'all'
-  }
-})
-
-const statusLabels: Record<'all' | 'public' | 'private', string> = {
+const statusOptions: Record<'all' | 'public' | 'private', string> = {
   all: 'Status: Semua',
   public: 'Status: Publik',
   private: 'Status: Privat',
 }
 
-const currentStatusLabel = computed(() => statusLabels[selectedStatus.value])
+const currentPage = ref(1)
+const itemsPerPage = 9
 
-function setStatus(status: 'all' | 'public' | 'private') {
+function handleSelectStatus(status: 'all' | 'public' | 'private') {
   selectedStatus.value = status
   isStatusDropdownOpen.value = false
+  currentPage.value = 1
+}
+
+function handleSearch() {
+  activeSearch.value = searchInput.value
+  currentPage.value = 1
+}
+
+function handleReset() {
+  searchInput.value = ''
+  activeSearch.value = ''
+  selectedStatus.value = 'all'
+  currentPage.value = 1
 }
 
 function handleClickOutside(event: MouseEvent) {
@@ -53,7 +66,34 @@ function handleClickOutside(event: MouseEvent) {
   }
 }
 
+// If user logs out or is not authenticated, prevent staying on 'private' filter
+watch(isAuthenticated, (authenticated) => {
+  if (!authenticated && selectedStatus.value === 'private') {
+    selectedStatus.value = 'all'
+  }
+})
+
+watch(topicId, () => {
+  searchInput.value = ''
+  activeSearch.value = ''
+  selectedStatus.value = 'all'
+  currentPage.value = 1
+  loadBackendTopicDashboards()
+})
+
+export interface DashboardItem {
+  id: string
+  topic: string
+  title: string
+  description: string
+  isPublic: boolean
+  updated: string
+}
+
+const allDashboards = ref<DashboardItem[]>([])
+
 async function loadBackendTopicDashboards() {
+  isLoading.value = true
   try {
     const [menus, contents] = await Promise.all([
       menuService.getAll().catch(() => []),
@@ -61,23 +101,35 @@ async function loadBackendTopicDashboards() {
     ])
 
     const t = topicId.value.toLowerCase()
-    const matchingMenu = menus.find((m) => m.name.toLowerCase() === t)
+    const matchingMenu = menus.find((m) => {
+      const slug = m.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+      return String(m.id) === t || m.name.toLowerCase() === t || slug === t
+    })
+
     if (matchingMenu) {
+      isBackendCategory.value = true
+      matchingMenuName.value = matchingMenu.name
       const matchingContents = contents.filter((c) => c.menu_id === matchingMenu.id)
-      if (matchingContents.length > 0) {
-        const mapped = matchingContents.map((c) => ({
-          id: String(c.id),
-          topic: t,
-          title: c.name,
-          description: c.description || 'Dashboard indikator',
-          isPublic: c.visibility === 'public',
-          updated: '2 jam lalu',
-        }))
-        allDashboards.value = [...mapped, ...allDashboards.value.filter((d) => d.topic.toLowerCase() !== t)]
-      }
+      const mapped = matchingContents.map((c) => ({
+        id: String(c.id),
+        topic: t,
+        title: c.name,
+        description: c.description || 'Dashboard indikator',
+        isPublic: c.visibility === 'public',
+        updated: c.updated_at
+          ? new Date(c.updated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+          : 'Baru saja',
+      }))
+      allDashboards.value = mapped
+    } else {
+      isBackendCategory.value = false
+      allDashboards.value = []
     }
   } catch (e) {
     console.warn('Gagal memuat dashboard spesifik dari server:', e)
+    allDashboards.value = []
+  } finally {
+    isLoading.value = false
   }
 }
 
@@ -90,294 +142,210 @@ onUnmounted(() => {
   window.removeEventListener('click', handleClickOutside)
 })
 
-// Mock datasets mirroring the 12 dashboards in Figma Node 1:5942
-const allDashboards = ref([
-  // Pariwisata
-  {
-    id: 'kunjungan-wisatawan',
-    topic: 'pariwisata',
-    title: 'Kunjungan Wisatawan',
-    description: 'Tren kunjungan wisatawan nusantara dan mancanegara',
-    isPublic: true,
-    updated: '2 jam lalu',
-  },
-  {
-    id: 'okupansi-hotel',
-    topic: 'pariwisata',
-    title: 'Okupansi Hotel',
-    description: 'Tingkat hunian hotel dan akomodasi per bulan',
-    isPublic: false,
-    updated: '2 jam lalu',
-  },
-  {
-    id: 'sebaran-destinasi',
-    topic: 'pariwisata',
-    title: 'Sebaran Destinasi',
-    description: 'Pemetaan lokasi dan daya tarik wisata daerah',
-    isPublic: true,
-    updated: '2 jam lalu',
-  },
-  {
-    id: 'profil-wisatawan',
-    topic: 'pariwisata',
-    title: 'Profil Wisatawan',
-    description: 'Karakteristik demografi dan preferensi wisman',
-    isPublic: true,
-    updated: '2 jam lalu',
-  },
-  {
-    id: 'kalender-event',
-    topic: 'pariwisata',
-    title: 'Kalender Event Wisata',
-    description: 'Agenda kegiatan pariwisata dan festival tahunan',
-    isPublic: true,
-    updated: '3 jam lalu',
-  },
-  {
-    id: 'pengeluaran-wisatawan',
-    topic: 'pariwisata',
-    title: 'Pengeluaran Wisatawan',
-    description: 'Rata-rata pengeluaran per kunjungan pelancong',
-    isPublic: true,
-    updated: '3 jam lalu',
-  },
-  {
-    id: 'desa-wisata',
-    topic: 'pariwisata',
-    title: 'Kunjungan Desa Wisata',
-    description: 'Statistik dan aktivitas ekonomi desa wisata',
-    isPublic: true,
-    updated: '3 jam lalu',
-  },
-  {
-    id: 'malioboro-terpadu',
-    topic: 'pariwisata',
-    title: 'Kawasan Malioboro Terpadu',
-    description: 'Monitoring mobilitas dan kepadatan Malioboro',
-    isPublic: true,
-    updated: '4 jam lalu',
-  },
-  {
-    id: 'retribusi-wisata',
-    topic: 'pariwisata',
-    title: 'Pendapatan Retribusi Wisata',
-    description: 'Realisasi target penerimaan PAD sektor wisata',
-    isPublic: false,
-    updated: '4 jam lalu',
-  },
-  {
-    id: 'audit-pajak-wisata',
-    topic: 'pariwisata',
-    title: 'Audit Pajak Hiburan Wisata',
-    description: 'Monitoring ketaatan pajak hotel dan restoran',
-    isPublic: false,
-    updated: '5 jam lalu',
-  },
-  {
-    id: 'kerjasama-swasta',
-    topic: 'pariwisata',
-    title: 'Analisis Kerjasama Swasta',
-    description: 'Evaluasi kemitraan investasi pariwisata daerah',
-    isPublic: false,
-    updated: '5 jam lalu',
-  },
-  {
-    id: 'internal-dinas',
-    topic: 'pariwisata',
-    title: 'Laporan Internal Dinas',
-    description: 'Laporan berkala kinerja sektor pariwisata DIY',
-    isPublic: false,
-    updated: '6 jam lalu',
-  },
-
-  // Generics for other topics
-  {
-    id: 'indikator-layanan',
-    topic: 'kesehatan',
-    title: 'Layanan Kesehatan Masyarakat',
-    description: 'Cakupan dan aksesibilitas faskes primer daerah',
-    isPublic: true,
-    updated: '1 jam lalu',
-  },
-  {
-    id: 'ketersediaan-bed',
-    topic: 'kesehatan',
-    title: 'Ketersediaan Bed Rumah Sakit',
-    description: 'Monitoring kapasitas rawat inap rumah sakit rujukan',
-    isPublic: true,
-    updated: '2 jam lalu',
-  },
-  {
-    id: 'farmasi-obat',
-    topic: 'kesehatan',
-    title: 'Logistik Farmasi & Obat',
-    description: 'Stok ketersediaan obat esensial puskesmas daerah',
-    isPublic: false,
-    updated: '3 jam lalu',
-  },
-])
-
 const dashboardsInTopic = computed(() => {
-  const t = topicId.value.toLowerCase()
-  const matching = allDashboards.value.filter((d) => d.topic.toLowerCase() === t)
-  const items = matching.length > 0 ? matching : [
-    {
-      id: `${t}-overview`,
-      topic: t,
-      title: `Indikator Utama ${topicTitle.value}`,
-      description: `Data konsolidasi agregat sektor ${topicTitle.value.toLowerCase()}`,
-      isPublic: true,
-      updated: '2 jam lalu',
-    },
-    {
-      id: `${t}-distribusi`,
-      topic: t,
-      title: `Sebaran Wilayah ${topicTitle.value}`,
-      description: 'Analisis spasial per kabupaten/kota di DIY',
-      isPublic: true,
-      updated: '3 jam lalu',
-    },
-    {
-      id: `${t}-anggaran`,
-      topic: t,
-      title: `Realisasi Anggaran ${topicTitle.value}`,
-      description: 'Penyerapan DPA dan belanja program prioritas',
-      isPublic: false,
-      updated: '5 jam lalu',
-    },
-  ]
-
-  // Filter out private dashboards strictly for unauthenticated users
+  const items = allDashboards.value
   if (!isAuthenticated.value) {
     return items.filter((d) => d.isPublic)
   }
-
   return items
 })
 
 const filteredDashboards = computed(() => {
   return dashboardsInTopic.value.filter((item) => {
-    const q = searchQuery.value.trim().toLowerCase()
+    const q = activeSearch.value.trim().toLowerCase()
     const matchesSearch =
       !q ||
       item.title.toLowerCase().includes(q) ||
       item.description.toLowerCase().includes(q)
 
     let matchesStatus = true
-    if (selectedStatus.value === 'public') {
-      matchesStatus = item.isPublic
-    } else if (selectedStatus.value === 'private') {
-      matchesStatus = isAuthenticated.value && !item.isPublic
+    if (isAdmin.value || isSuperadmin.value) {
+      if (selectedStatus.value === 'public') {
+        matchesStatus = item.isPublic
+      } else if (selectedStatus.value === 'private') {
+        matchesStatus = !item.isPublic
+      }
     }
 
     return matchesSearch && matchesStatus
   })
 })
 
+const totalPages = computed(() => {
+  return Math.max(1, Math.ceil(filteredDashboards.value.length / itemsPerPage))
+})
+
+const paginatedDashboards = computed(() => {
+  const start = (currentPage.value - 1) * itemsPerPage
+  return filteredDashboards.value.slice(start, start + itemsPerPage)
+})
+
+const paginationText = computed(() => {
+  if (isLoading.value) return 'Memuat dashboard...'
+  const total = filteredDashboards.value.length
+  if (total === 0) return 'Tidak ada dashboard ditemukan'
+  const start = (currentPage.value - 1) * itemsPerPage + 1
+  const end = Math.min(currentPage.value * itemsPerPage, total)
+  return `Menampilkan ${start}–${end} dari ${total} dashboard`
+})
+
+function prevPage() {
+  if (currentPage.value > 1) {
+    currentPage.value--
+  }
+}
+
+function nextPage() {
+  if (currentPage.value < totalPages.value) {
+    currentPage.value++
+  }
+}
+
+function goToPage(page: number) {
+  currentPage.value = page
+}
+
 function handleOpenDashboard(item: { id: string; title: string; isPublic?: boolean }) {
+  const target = `/dashboard/${topicId.value}/${item.id}`
   if (!item.isPublic && !isAuthenticated.value) {
     router.push({
       path: '/login',
-      query: { redirect: `/dashboard/view/${item.id}` },
+      query: { redirect: target },
     })
     return
   }
-  router.push(`/dashboard/view/${item.id}`)
+  router.push(target)
 }
 </script>
 
 <template>
-  <div class="space-y-[24px] max-w-[1200px] mx-auto selection:bg-blue-100 font-sans">
-    <!-- Breadcrumb & Topic Heading matching Figma 1:5942 -->
-    <div>
-      <nav class="text-[12px] text-[#2952cc] font-normal mb-1 flex items-center gap-[6px]">
-        <router-link to="/dashboard" class="hover:underline">Dashboard</router-link>
-        <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b] capitalize">{{ topicTitle }}</span>
-      </nav>
-      <h1 class="text-[28px] font-bold leading-[36px] tracking-tight text-[#0f172a]">
-        {{ topicTitle }}
-      </h1>
-      <p class="text-[14px] leading-[22px] text-[#475569] mt-1">
-        Daftar dashboard dan indikator sektor {{ topicTitle.toLowerCase() }}
-      </p>
+  <div class="space-y-[32px] w-full max-w-[1200px] mx-auto pb-16">
+    <!-- Breadcrumb & Header (Figma 46:22278) -->
+    <div class="flex items-end justify-between w-full">
+      <div class="flex flex-col gap-[8px] items-start w-full">
+        <nav class="text-[12px] text-[#2952cc] font-normal flex items-center gap-[6px]">
+          <router-link to="/dashboard" class="hover:underline">Dashboard</router-link>
+          <span class="text-[#64748b]">/</span>
+          <span class="text-[#64748b] capitalize">{{ topicTitle }}</span>
+        </nav>
+        <h1 class="font-semibold text-[28px] leading-[36px] text-[#0f172a] w-full">
+          {{ topicTitle }}
+        </h1>
+        <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
+          Daftar dashboard dan indikator sektor {{ topicTitle.toLowerCase() }}
+        </p>
+      </div>
     </div>
 
-    <!-- Search Controls matching Figma 1:5942 -->
-    <div class="space-y-[12px]">
-      <div>
-        <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a] mb-1.5">
+    <!-- Search Controls (Figma 46:22287 / 46:23891) -->
+    <div class="flex gap-[12px] h-[72px] items-end w-full">
+      <!-- Pencarian Input (flex-1) -->
+      <div class="flex flex-1 flex-col gap-[4px] items-start min-w-0">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
           Pencarian
         </label>
-        <div class="relative w-full max-w-[560px]">
-          <Search class="absolute left-[16px] top-[14px] size-[18px] text-[#64748b]" />
+        <div class="bg-white border border-[#e2e8f0] flex h-[48px] items-center px-[16px] rounded-[8px] w-full">
           <input
-            v-model="searchQuery"
+            v-model="searchInput"
+            @keyup.enter="handleSearch"
             type="text"
-            :placeholder="`Cari dashboard ${topicTitle.toLowerCase()}...`"
-            class="w-full h-[48px] pl-[46px] pr-[16px] bg-white border border-[#e2e8f0] rounded-[8px] text-[14px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none focus:border-[#2952cc] transition shadow-xs"
+            placeholder="Cari kategori atau dashboard"
+            class="w-full bg-transparent font-normal text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none"
           />
         </div>
       </div>
 
-      <!-- Filters & Active Count matching Figma 1:5942 -->
-      <div class="flex flex-wrap items-center justify-between gap-[12px] pt-1">
-        <!-- Status Dropdown -->
-        <div class="relative" ref="statusDropdownRef">
-          <button
-            type="button"
-            @click.stop="isStatusDropdownOpen = !isStatusDropdownOpen"
-            class="inline-flex items-center gap-[8px] h-[38px] px-[14px] bg-white border border-[#e2e8f0] rounded-[8px] text-[13px] font-medium text-[#475569] hover:bg-slate-50 transition shadow-xs cursor-pointer"
-          >
-            <span>{{ currentStatusLabel }}</span>
-            <ChevronDown class="size-[14px] text-[#64748b] transition-transform duration-200" :class="{ 'rotate-180': isStatusDropdownOpen }" />
-          </button>
+      <!-- Tombol Cari (w-[112px] h-[48px] bg-[#2952cc]) -->
+      <button
+        type="button"
+        @click="handleSearch"
+        class="bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 flex h-[48px] items-center justify-center rounded-[8px] shrink-0 w-[112px] font-medium text-[14px] leading-[20px] text-white transition cursor-pointer"
+      >
+        Cari
+      </button>
+    </div>
 
-          <!-- Dropdown Menu -->
-          <div
-            v-if="isStatusDropdownOpen"
-            class="absolute left-0 mt-1 w-[180px] bg-white border border-[#e2e8f0] rounded-[8px] shadow-lg py-1 z-30 text-[13px]"
-          >
-            <button
-              type="button"
-              @click="setStatus('all')"
-              class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#475569] cursor-pointer"
-            >
-              <span>Status: Semua</span>
-              <Check v-if="selectedStatus === 'all'" class="size-[14px] text-[#2952cc]" />
-            </button>
-            <button
-              type="button"
-              @click="setStatus('public')"
-              class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#475569] cursor-pointer"
-            >
-              <span>Status: Publik</span>
-              <Check v-if="selectedStatus === 'public'" class="size-[14px] text-[#2952cc]" />
-            </button>
-            <!-- Private filter is strictly hidden for unauthenticated users -->
-            <button
-              v-if="isAuthenticated"
-              type="button"
-              @click="setStatus('private')"
-              class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#475569] cursor-pointer"
-            >
-              <span>Status: Privat</span>
-              <Check v-if="selectedStatus === 'private'" class="size-[14px] text-[#2952cc]" />
-            </button>
+    <!-- Filter Status Row: Below Search Bar (Figma Frame 2 46:23894 / 46:23895) -->
+    <div
+      v-if="isAdmin || isSuperadmin"
+      ref="statusDropdownRef"
+      class="relative flex items-center h-[48px] w-full"
+    >
+      <button
+        type="button"
+        @click.stop="isStatusDropdownOpen = !isStatusDropdownOpen"
+        class="bg-white border border-[#e2e8f0] flex h-[44px] items-center justify-between px-[12px] rounded-[8px] w-[180px] font-medium text-[14px] leading-[20px] text-[#0f172a] hover:bg-slate-50 transition cursor-pointer select-none shadow-xs"
+      >
+        <span>{{ statusOptions[selectedStatus] }}</span>
+        <ChevronDown
+          class="size-[16px] text-[#64748b] transition-transform duration-200"
+          :class="{ 'rotate-180': isStatusDropdownOpen }"
+        />
+      </button>
+
+      <!-- Dropdown Menu Popover -->
+      <div
+        v-if="isStatusDropdownOpen"
+        class="absolute top-[48px] left-0 w-[180px] bg-white border border-[#e2e8f0] rounded-[8px] shadow-lg py-[4px] z-30 text-[14px] animate-in fade-in zoom-in-95 duration-100"
+      >
+        <button
+          type="button"
+          @click="handleSelectStatus('all')"
+          class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#0f172a] transition cursor-pointer"
+        >
+          <span>Status: Semua</span>
+          <Check v-if="selectedStatus === 'all'" class="size-[16px] text-[#2952cc]" />
+        </button>
+        <button
+          type="button"
+          @click="handleSelectStatus('public')"
+          class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#0f172a] transition cursor-pointer"
+        >
+          <span>Status: Publik</span>
+          <Check v-if="selectedStatus === 'public'" class="size-[16px] text-[#2952cc]" />
+        </button>
+        <button
+          type="button"
+          @click="handleSelectStatus('private')"
+          class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#0f172a] transition cursor-pointer"
+        >
+          <span>Status: Privat</span>
+          <Check v-if="selectedStatus === 'private'" class="size-[16px] text-[#2952cc]" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Skeleton Loading State (Figma 46:23878) -->
+    <div
+      v-if="isLoading"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] w-full"
+    >
+      <div
+        v-for="i in 3"
+        :key="i"
+        class="bg-white border border-[#e2e8f0] rounded-[12px] h-[142px] p-[16px] shadow-[0px_4px_12px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between animate-pulse"
+      >
+        <div class="flex items-start justify-between gap-[8px]">
+          <div class="flex flex-col gap-[8px] flex-1">
+            <div class="h-[18px] bg-slate-200 rounded w-2/3"></div>
+            <div class="h-[12px] bg-slate-100 rounded w-4/5"></div>
           </div>
+          <div class="h-[24px] w-[54px] bg-slate-100 rounded-full"></div>
         </div>
-
-        <!-- Counter label matching Figma 1:5942 -->
-        <div class="text-[12px] text-[#64748b]">
-          Menampilkan <span class="font-medium text-[#0f172a]">{{ filteredDashboards.length }}</span> dashboard
+        <div class="flex items-center justify-between pt-4">
+          <div class="h-[14px] bg-slate-100 rounded w-1/3"></div>
+          <div class="h-[14px] bg-slate-200 rounded w-10"></div>
         </div>
       </div>
     </div>
 
-    <!-- Dashboards Grid matching Figma 1:5942 (h-[142px] cards) -->
-    <div v-if="filteredDashboards.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px]">
+    <!-- Dashboards Grid (Figma 46:23878) -->
+    <div
+      v-else-if="paginatedDashboards.length > 0"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] w-full"
+    >
       <div
-        v-for="item in filteredDashboards"
+        v-for="item in paginatedDashboards"
         :key="item.id"
         @click="handleOpenDashboard(item)"
         class="bg-white border border-[#e2e8f0] rounded-[12px] h-[142px] p-[16px] shadow-[0px_4px_12px_0px_rgba(0,0,0,0.05)] hover:border-[#2952cc] transition flex flex-col justify-between cursor-pointer group"
@@ -417,16 +385,88 @@ function handleOpenDashboard(item: { id: string; title: string; isPublic?: boole
             <Clock3 class="size-[14px]" />
             <span>Diperbarui {{ item.updated }}</span>
           </div>
+          <p class="font-medium text-[14px] leading-[20px] text-[#0775c5] whitespace-nowrap group-hover:underline">
+            Lihat
+          </p>
         </div>
       </div>
     </div>
 
     <!-- Empty State -->
     <div v-else class="text-center py-16 bg-white rounded-[12px] border border-[#e2e8f0] p-8 shadow-xs">
+      <div class="size-[48px] bg-slate-100 text-[#64748b] rounded-full flex items-center justify-center mx-auto mb-3">
+        <FolderOpen class="size-[24px]" />
+      </div>
       <h3 class="text-[14px] font-semibold text-[#0f172a]">Tidak ada dashboard ditemukan</h3>
       <p class="text-[12px] text-[#64748b] mt-1 max-w-sm mx-auto">
-        Dashboard dengan filter saat ini tidak tersedia di kategori {{ topicTitle }}.
+        Dashboard dengan kata kunci "{{ activeSearch }}" atau filter status saat ini tidak ditemukan di kategori {{ topicTitle }}.
       </p>
+      <button
+        type="button"
+        @click="handleReset"
+        class="mt-4 px-4 py-2 bg-[#2952cc] text-white rounded-[8px] text-[12px] font-medium hover:bg-blue-700 transition cursor-pointer"
+      >
+        Reset Pencarian
+      </button>
+    </div>
+
+    <!-- Pagination (Figma 46:22303 / 46:23870) -->
+    <div
+      v-if="!isLoading && filteredDashboards.length > 0"
+      class="flex h-[36px] items-center justify-between w-full mt-[12px]"
+    >
+      <p class="font-normal text-[14px] leading-[22px] text-[#64748b] whitespace-nowrap">
+        {{ paginationText }}
+      </p>
+      <div class="flex gap-[8px] items-center shrink-0">
+        <!-- Previous Button -->
+        <button
+          type="button"
+          @click="prevPage"
+          :disabled="currentPage === 1"
+          :class="[
+            currentPage === 1
+              ? 'text-[#b2b6b9] cursor-not-allowed'
+              : 'text-[#475569] hover:text-[#0f172a] cursor-pointer',
+            'font-medium text-[14px] leading-[20px] transition px-2 py-1'
+          ]"
+        >
+          Sebelumnya
+        </button>
+
+        <!-- Page Numbers -->
+        <div class="flex items-center gap-[4px]">
+          <button
+            v-for="page in totalPages"
+            :key="page"
+            type="button"
+            @click="goToPage(page)"
+            :class="[
+              currentPage === page
+                ? 'bg-[#0775c5] text-white'
+                : 'bg-white border border-[#e2e8f0] text-[#475569] hover:bg-slate-50',
+              'flex items-center justify-center rounded-[8px] shrink-0 size-[36px] font-medium text-[14px] leading-[20px] transition cursor-pointer'
+            ]"
+          >
+            {{ page }}
+          </button>
+        </div>
+
+        <!-- Next Button -->
+        <button
+          type="button"
+          @click="nextPage"
+          :disabled="currentPage >= totalPages"
+          :class="[
+            currentPage >= totalPages
+              ? 'opacity-50 text-[#b2b6b9] cursor-not-allowed bg-white border border-[#e2e8f0]'
+              : 'bg-white border border-[#e2e8f0] text-[#475569] hover:bg-slate-50 cursor-pointer',
+            'flex h-[36px] items-center px-[12px] rounded-[8px] font-medium text-[14px] leading-[20px] transition'
+          ]"
+        >
+          Berikutnya
+        </button>
+      </div>
     </div>
   </div>
 </template>

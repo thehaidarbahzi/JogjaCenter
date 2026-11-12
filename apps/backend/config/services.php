@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'preset' => [
+        'api_token' => env('PRESET_API_TOKEN', '3e091874-b3e5-4344-a788-661159173518'),
+        'api_secret' => env('PRESET_API_SECRET', '5086ff4be99987b786eb343f6ca7d52f6b075bfb7940bb2145fba4344fe115aa'),
+        'team_id' => env('PRESET_TEAM_ID', 'b554c669'),
+        'workspace_id' => env('PRESET_WORKSPACE_ID', 'e393148c'),
+        'superset_domain' => env('PRESET_SUPERSET_DOMAIN', 'https://e393148c.us2a.app.preset.io'),
+    ],
+
 ];

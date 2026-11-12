@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { UserPlus, Mail, ChevronDown, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-vue-next'
+import {
+  UserPlus,
+  ChevronDown,
+  MailCheck,
+  CheckCircle2,
+  AlertCircle,
+  Copy,
+  ExternalLink,
+} from 'lucide-vue-next'
 import { userService } from '@/services/userServices'
 
 const router = useRouter()
@@ -11,6 +19,8 @@ const role = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const activationLink = ref('')
+const copied = ref(false)
 
 function handleBack() {
   router.push('/admin/users')
@@ -19,140 +29,202 @@ function handleBack() {
 async function handleSubmit() {
   errorMessage.value = ''
   successMessage.value = ''
+  activationLink.value = ''
 
   if (!email.value || !role.value) return
   isLoading.value = true
 
   try {
-    await userService.inviteUser({
-      email: email.value,
+    const res = await userService.inviteUser({
+      email: email.value.trim(),
       role: role.value,
     })
     successMessage.value = 'Undangan berhasil dikirim ke alamat email!'
-    setTimeout(() => {
-      router.push('/admin/users')
-    }, 1200)
+    if (res.invitation_id) {
+      activationLink.value = `${window.location.origin}/activate/${res.invitation_id}`
+    } else if (res.activation_url) {
+      activationLink.value = res.activation_url
+    }
   } catch (error: any) {
     errorMessage.value =
-      error.response?.data?.message || 'Gagal mengirim undangan. Periksa kembali email dan hak akses akun Anda.'
+      error.response?.data?.message ||
+      'Gagal mengirim undangan. Periksa kembali email dan hak akses akun Anda.'
   } finally {
     isLoading.value = false
+  }
+}
+
+function copyActivationLink() {
+  if (activationLink.value) {
+    navigator.clipboard.writeText(activationLink.value)
+    copied.value = true
+    setTimeout(() => {
+      copied.value = false
+    }, 2000)
   }
 }
 </script>
 
 <template>
-  <div class="space-y-6 max-w-4xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header & Breadcrumb (Figma: User Admin / Undangan baru) -->
-    <div class="flex items-center justify-between">
-      <div>
-        <nav class="text-xs text-blue-600 font-medium mb-1">
-          <router-link to="/admin/users" class="hover:underline">User Admin</router-link>
-          <span class="text-slate-400 mx-1.5">/</span>
-          <span class="text-slate-600">Undangan baru</span>
-        </nav>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Invite User Admin</h1>
-        <p class="text-xs text-slate-500 mt-1">
-          Kirim akses awal dan tentukan lingkup kerja pengguna baru.
+  <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
+    <!-- Header & Breadcrumbs (Figma: Invite User Admin - Hi-Fi v2) -->
+    <div class="flex flex-col gap-[4px] items-start w-full">
+      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[4px]">
+        <router-link to="/admin/users" class="text-[#2952cc] hover:underline">
+          User Admin
+        </router-link>
+        <span class="text-[#2952cc]">/</span>
+        <span class="text-[#2952cc]">Undangan baru</span>
+      </nav>
+      <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
+        Invite User Admin
+      </h1>
+      <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
+        Kirim akses awal dan tentukan lingkup kerja pengguna baru.
+      </p>
+    </div>
+
+    <!-- Error Alert -->
+    <div
+      v-if="errorMessage"
+      class="p-[14px] bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700 flex items-center gap-2"
+    >
+      <AlertCircle class="size-4 shrink-0 text-rose-600" />
+      <span>{{ errorMessage }}</span>
+    </div>
+
+    <!-- Success Alert -->
+    <div
+      v-if="successMessage"
+      class="p-[16px] bg-emerald-50 border border-emerald-200 rounded-[8px] text-[13px] text-emerald-800 flex flex-col gap-3"
+    >
+      <div class="flex items-center gap-2">
+        <CheckCircle2 class="size-5 shrink-0 text-emerald-600" />
+        <span class="font-medium">{{ successMessage }}</span>
+      </div>
+
+      <!-- Quick Activation Link for Testing -->
+      <div
+        v-if="activationLink"
+        class="bg-white/90 border border-emerald-200 rounded-[6px] p-3 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2"
+      >
+        <div class="flex flex-col min-w-0">
+          <span class="text-[11px] text-[#475569] font-medium uppercase tracking-wider">
+            Tautan Aktivasi (Untuk Pengujian Langsung):
+          </span>
+          <span class="text-[12px] text-slate-700 font-mono truncate select-all">
+            {{ activationLink }}
+          </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="copyActivationLink"
+            class="h-[32px] px-3 rounded-[6px] bg-white border border-[#cbd5e1] hover:bg-slate-50 text-[12px] font-medium text-slate-700 flex items-center gap-1.5 transition cursor-pointer"
+          >
+            <Copy class="size-3.5" />
+            <span>{{ copied ? 'Disalin!' : 'Salin' }}</span>
+          </button>
+          <a
+            :href="activationLink"
+            target="_blank"
+            class="h-[32px] px-3 rounded-[6px] bg-[#2952cc] hover:bg-[#1f3f96] text-white text-[12px] font-medium flex items-center gap-1.5 transition"
+          >
+            <ExternalLink class="size-3.5" />
+            <span>Buka Link</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Invitation Form Card (Figma: Invitation form card) -->
+    <form
+      @submit.prevent="handleSubmit"
+      class="bg-white rounded-[12px] border border-[#e2e8f0] p-[24px] sm:p-[32px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-col gap-[20px] w-full"
+    >
+      <!-- Form section header -->
+      <div class="flex items-center gap-[12px] w-full">
+        <div class="size-[40px] rounded-[8px] bg-[#eaf0ff] flex items-center justify-center shrink-0">
+          <UserPlus class="size-[20px] text-[#2952cc]" />
+        </div>
+        <div class="flex flex-col gap-[2px]">
+          <h2 class="font-semibold text-[16px] leading-[24px] text-[#0f172a]">
+            Informasi pengguna
+          </h2>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
+            Isi data sesuai identitas pengguna.
+          </p>
+        </div>
+      </div>
+
+      <!-- Identity fields (Email input) -->
+      <div class="flex flex-col gap-[4px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Email
+        </label>
+        <input
+          v-model="email"
+          type="email"
+          required
+          placeholder="nama@email.com"
+          class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+        />
+      </div>
+
+      <!-- Access fields (Select field - Role) -->
+      <div class="flex flex-col gap-[4px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Role
+        </label>
+        <div class="relative w-full">
+          <select
+            v-model="role"
+            required
+            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer invalid:text-[#475569]"
+          >
+            <option value="" disabled selected>Pilih role pengguna</option>
+            <option value="Superadmin">Super Admin</option>
+            <option value="Admin">Admin</option>
+            <option value="User">User</option>
+          </select>
+          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+      </div>
+
+      <!-- Active status notice (Figma: Active status) -->
+      <div class="flex items-center h-[24px]">
+        <p class="font-normal text-[14px] leading-[22px] text-[#475569]">
+          Akun pengguna aktif setelah proses aktivasi selesai
         </p>
       </div>
 
-      <button
-        type="button"
-        @click="handleBack"
-        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-      >
-        <ArrowLeft class="h-3.5 w-3.5" />
-        <span>Kembali</span>
-      </button>
-    </div>
-
-    <!-- Card Form Utama -->
-    <div class="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-6">
-      <div class="flex items-start gap-3 border-b border-slate-100 pb-5">
-        <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-          <UserPlus class="h-4 w-4" />
-        </div>
-        <div>
-          <h2 class="text-sm font-bold text-slate-900">Informasi pengguna</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Isi data sesuai identitas kedinasan pengguna.</p>
-        </div>
+      <!-- Invitation notice (Figma: Invitation notice) -->
+      <div class="bg-[#fbf3dc] rounded-[8px] p-[12px] flex items-center gap-[10px] w-full">
+        <MailCheck class="size-[20px] shrink-0 text-[#7a5600]" />
+        <p class="flex-1 font-normal text-[14px] leading-[22px] text-[#7a5600]">
+          Sistem akan mengirim link aktivasi yang berlaku selama 24 jam melalui email.
+        </p>
       </div>
 
-      <!-- Feedback Banners -->
-      <div
-        v-if="successMessage"
-        class="flex items-center gap-2 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
-      >
-        <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-        <span>{{ successMessage }}</span>
+      <!-- Form actions (Figma: Form actions - Kembali & Kirim Undangan) -->
+      <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-[12px] w-full pt-[4px]">
+        <button
+          type="button"
+          @click="handleBack"
+          class="h-[48px] sm:w-[136px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] transition flex items-center justify-center cursor-pointer shadow-xs"
+        >
+          Kembali
+        </button>
+
+        <button
+          type="submit"
+          :disabled="isLoading || !email || !role"
+          class="h-[48px] sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] transition flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
+        >
+          <span v-if="!isLoading">Kirim Undangan</span>
+          <span v-else>Mengirim...</span>
+        </button>
       </div>
-
-      <div
-        v-if="errorMessage"
-        class="flex items-center gap-2 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
-      >
-        <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
-        <span>{{ errorMessage }}</span>
-      </div>
-
-      <form @submit.prevent="handleSubmit" class="space-y-5">
-        <!-- Input Email -->
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
-          <input
-            v-model="email"
-            type="email"
-            required
-            placeholder="nama@jogjakota.go.id"
-            class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
-          />
-          <p class="text-[11px] text-slate-400 mt-1">Gunakan email kedinasan aktif.</p>
-        </div>
-
-        <!-- Input Role (3 Roles: Superadmin, Admin, User) -->
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Role</label>
-          <div class="relative">
-            <select
-              v-model="role"
-              required
-              class="w-full appearance-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 pr-8 text-xs text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs cursor-pointer"
-            >
-              <option value="" disabled selected>Pilih role pengguna</option>
-              <option value="Superadmin">Superadmin</option>
-              <option value="Admin">Admin</option>
-              <option value="User">User</option>
-            </select>
-            <ChevronDown class="absolute right-3 top-3 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-          </div>
-        </div>
-
-        <!-- Notification Banner Kuning -->
-        <div class="flex items-center gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium">
-          <Mail class="h-4 w-4 shrink-0 text-amber-700" />
-          <span>Sistem akan mengirim link aktivasi yang berlaku selama 24 jam melalui email.</span>
-        </div>
-
-        <!-- Tombol Aksi di Kanan Bawah -->
-        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-          <button
-            type="button"
-            @click="handleBack"
-            class="rounded-lg border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            :disabled="isLoading"
-            class="rounded-lg bg-[#2557c7] px-6 py-2.5 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 active:bg-blue-800 transition cursor-pointer disabled:opacity-60"
-          >
-            <span v-if="!isLoading">Kirim Undangan</span>
-            <span v-else>Mengirim...</span>
-          </button>
-        </div>
-      </form>
-    </div>
+    </form>
   </div>
 </template>

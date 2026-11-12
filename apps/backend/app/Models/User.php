@@ -15,13 +15,20 @@ class User extends Authenticatable
 {
     use HasApiTokens, LogsActivity, SoftDeletes;
 
-    protected $fillable = ["email", "fullname", "password"];
+    protected $fillable = ["email", "username", "fullname", "password"];
 
     protected $hidden = ["password"];
+
+    protected $appends = ["name"];
 
     protected $casts = [
         "password" => "hashed",
     ];
+
+    public function getNameAttribute(): ?string
+    {
+        return $this->fullname;
+    }
 
     public function roles(): BelongsToMany
     {
@@ -36,11 +43,13 @@ class User extends Authenticatable
             ->logExcept(["password"])
             ->logOnlyDirty()
             ->dontLogEmptyChanges()
-            ->setDescriptionForEvent(fn(string $eventName) => match($eventName) {
-                'created' => 'Create User',
-                'updated' => 'Update User',
-                'deleted' => 'Delete User',
-                default => $eventName,
+            ->setDescriptionForEvent(function (string $eventName): string {
+                return match ($eventName) {
+                    "created" => "Create User",
+                    "updated" => "Update User",
+                    "deleted" => "Delete User",
+                    default => $eventName,
+                };
             });
     }
 }

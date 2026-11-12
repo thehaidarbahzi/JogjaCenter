@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { UserCheck, ChevronDown, ArrowLeft } from 'lucide-vue-next'
+import { ref, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import { UserCog, ChevronDown, CheckCircle2, AlertCircle } from 'lucide-vue-next'
+import { userService } from '@/services/userServices'
 
 const router = useRouter()
+const route = useRoute()
+
+const userId = route.params.id as string
 
 const form = ref({
   name: 'Ayu Prameswari',
@@ -14,142 +18,216 @@ const form = ref({
 })
 
 const isLoading = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
+
+onMounted(async () => {
+  if (userId) {
+    try {
+      const users = await userService.getUsers()
+      const found = users.find((u) => String(u.id) === String(userId))
+      if (found) {
+        form.value.name = found.name
+        form.value.username = found.name.toLowerCase().replace(/\s+/g, '.')
+        form.value.email = found.email
+        form.value.role = found.role.toLowerCase().includes('super')
+          ? 'Superadmin'
+          : found.role.toLowerCase().includes('admin')
+            ? 'Admin'
+            : 'User'
+        form.value.statusInvite = found.status
+      }
+    } catch {
+      // fallback to default
+    }
+  }
+})
 
 function handleBack() {
   router.push('/admin/users')
 }
 
-function handleSave() {
+async function handleSave() {
+  if (!userId) return
   isLoading.value = true
-  setTimeout(() => {
+  errorMessage.value = ''
+  successMessage.value = ''
+
+  try {
+    await userService.updateUser(userId, {
+      fullname: form.value.name.trim(),
+      email: form.value.email.trim(),
+      role: form.value.role,
+    })
+    successMessage.value = 'Perubahan data pengguna berhasil disimpan!'
+    setTimeout(() => {
+      router.push('/admin/users')
+    }, 800)
+  } catch (err: any) {
+    console.error('Gagal memperbarui pengguna:', err)
+    errorMessage.value =
+      err.response?.data?.message || 'Gagal menyimpan perubahan data pengguna.'
+  } finally {
     isLoading.value = false
-    router.push('/admin/users')
-  }, 400)
+  }
 }
 </script>
 
 <template>
-  <div class="space-y-6 max-w-4xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header & Breadcrumb -->
-    <div class="flex items-center justify-between">
-      <div>
-        <nav class="text-xs text-blue-600 font-medium mb-1">
-          <router-link to="/admin/users" class="hover:underline">User Admin</router-link>
-          <span class="text-slate-400 mx-1.5">/</span>
-          <span class="text-slate-600">{{ form.name }}</span>
-        </nav>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Edit User Admin</h1>
-        <p class="text-xs text-slate-500 mt-1">
-          Perbarui identitas, peran, dan keamanan akun pengguna.
-        </p>
-      </div>
-
-      <button
-        type="button"
-        @click="handleBack"
-        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-      >
-        <ArrowLeft class="h-3.5 w-3.5" />
-        <span>Kembali</span>
-      </button>
+  <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
+    <!-- Header & Breadcrumbs (Figma: Edit User Admin - Hi-Fi v2) -->
+    <div class="flex flex-col gap-[4px] items-start w-full">
+      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
+        <router-link to="/admin/users" class="text-[#2952cc] hover:underline">User Admin</router-link>
+        <span class="text-[#64748b]">/</span>
+        <span class="text-[#64748b]">{{ form.name }}</span>
+      </nav>
+      <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
+        Edit User Admin
+      </h1>
+      <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
+        Perbarui identitas, peran, dan keamanan akun pengguna.
+      </p>
     </div>
 
-    <!-- Card Form Utama -->
-    <div class="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-6">
-      <div class="flex items-start gap-3 border-b border-slate-100 pb-5">
-        <div class="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-          <UserCheck class="h-4 w-4" />
+    <!-- Error Alert -->
+    <div
+      v-if="errorMessage"
+      class="p-[14px] bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700 flex items-center gap-2"
+    >
+      <AlertCircle class="size-4 shrink-0 text-rose-600" />
+      <span>{{ errorMessage }}</span>
+    </div>
+
+    <!-- Success Alert -->
+    <div
+      v-if="successMessage"
+      class="p-[14px] bg-emerald-50 border border-emerald-200 rounded-[8px] text-[13px] text-emerald-800 flex items-center gap-2"
+    >
+      <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
+      <span>{{ successMessage }}</span>
+    </div>
+
+    <!-- Edit User Form Card (Figma: Edit user form card) -->
+    <form
+      @submit.prevent="handleSave"
+      class="bg-white rounded-[12px] border border-[#e2e8f0] p-[24px] sm:p-[32px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-col gap-[20px] w-full"
+    >
+      <!-- Form section header -->
+      <div class="flex items-center gap-[12px] w-full">
+        <div class="size-[40px] rounded-[8px] bg-[#eaf0ff] flex items-center justify-center shrink-0">
+          <UserCog class="size-[20px] text-[#2952cc]" />
         </div>
-        <div>
-          <h2 class="text-sm font-bold text-slate-900">Data pengguna</h2>
-          <p class="text-xs text-slate-500 mt-0.5">Perubahan peran akan berlaku pada sesi masuk berikutnya.</p>
+        <div class="flex flex-col gap-[2px]">
+          <h2 class="font-semibold text-[16px] leading-[24px] text-[#0f172a]">
+            Data pengguna
+          </h2>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
+            Perubahan peran akan berlaku pada sesi masuk berikutnya.
+          </p>
         </div>
       </div>
 
-      <form @submit.prevent="handleSave" class="space-y-5">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- User fields -->
+      <div class="flex flex-col gap-[16px] w-full">
+        <!-- Row 1: Nama Lengkap & Username -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px] w-full">
           <!-- Nama Lengkap -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Lengkap</label>
+          <div class="flex flex-col gap-[4px] items-start w-full">
+            <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+              Nama Lengkap
+            </label>
             <input
               v-model="form.name"
               type="text"
               required
-              class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
+              placeholder="Ayu Prameswari"
+              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
           </div>
 
           <!-- Username -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Username</label>
+          <div class="flex flex-col gap-[4px] items-start w-full">
+            <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+              Username
+            </label>
             <input
               v-model="form.username"
               type="text"
               placeholder="Masukkan username"
-              class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
+              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Row 2: Email & Role -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px] w-full">
           <!-- Email -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
+          <div class="flex flex-col gap-[4px] items-start w-full">
+            <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+              Email
+            </label>
             <input
               v-model="form.email"
               type="email"
               required
-              class="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs"
+              placeholder="ayu.prameswari@jogjakota.go.id"
+              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
           </div>
 
-          <!-- Role (3 Roles: Superadmin, Admin, User) -->
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Role</label>
-            <div class="relative">
+          <!-- Role -->
+          <div class="flex flex-col gap-[4px] items-start w-full">
+            <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+              Role
+            </label>
+            <div class="relative w-full">
               <select
                 v-model="form.role"
-                class="w-full appearance-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 pr-8 text-xs text-slate-700 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600 transition shadow-2xs cursor-pointer"
+                required
+                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
               >
-                <option value="Superadmin">Superadmin</option>
+                <option value="Superadmin">Super Admin</option>
                 <option value="Admin">Admin</option>
                 <option value="User">User</option>
               </select>
-              <ChevronDown class="absolute right-3 top-3 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           </div>
         </div>
 
-        <!-- Status Invite -->
-        <div>
-          <label class="block text-xs font-semibold text-slate-700 mb-1.5">Status Invite</label>
+        <!-- Row 3: Status Invite -->
+        <div class="flex flex-col gap-[4px] items-start w-full">
+          <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+            Status Invite
+          </label>
           <input
             v-model="form.statusInvite"
             type="text"
             readonly
-            class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 cursor-not-allowed shadow-2xs font-medium"
+            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-slate-50 px-[16px] text-[14px] leading-[22px] text-[#475569] font-medium cursor-not-allowed shadow-xs"
           />
         </div>
+      </div>
 
-        <!-- Tombol Aksi di Kanan Bawah -->
-        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
-          <button
-            type="button"
-            @click="handleBack"
-            class="rounded-lg border border-slate-200 px-5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            :disabled="isLoading"
-            class="rounded-lg bg-[#2557c7] px-6 py-2.5 text-xs font-semibold text-white shadow-2xs hover:bg-blue-700 active:bg-blue-800 transition cursor-pointer disabled:opacity-60"
-          >
-            <span v-if="!isLoading">Simpan</span>
-            <span v-else>Menyimpan...</span>
-          </button>
-        </div>
-      </form>
-    </div>
+      <!-- Form actions (Figma: Form actions) -->
+      <div class="flex items-center justify-end gap-[12px] pt-[20px] border-t border-[#e2e8f0] w-full">
+        <button
+          type="button"
+          @click="handleBack"
+          class="h-[48px] w-full sm:w-[136px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer"
+        >
+          Batal
+        </button>
+        <button
+          type="submit"
+          :disabled="isLoading"
+          class="h-[48px] w-full sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:opacity-60"
+        >
+          <span v-if="!isLoading">Simpan Perubahan</span>
+          <span v-else>Menyimpan...</span>
+        </button>
+      </div>
+    </form>
   </div>
 </template>

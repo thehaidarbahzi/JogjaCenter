@@ -12,13 +12,30 @@ class MenuContentController extends Controller
     {
         $validation = $request->validate([
             "name" => ["required", "string", "max:255"],
-            "description" => ["required", "string"],
-            "superset_id" => ["required", "string", "size:36"],
+            "description" => ["nullable", "string", "max:1000"],
+            "superset_id" => ["required", "string", "max:1000"],
             "menu_id" => ["required", "integer", "exists:menus,id"],
             "visibility" => ["required", "in:public,private,off"],
         ]);
 
-        MenuContent::create($validation);
+        $validation["description"] = $validation["description"] ?? "";
+
+        $content = MenuContent::create($validation);
+
+        try {
+            activity("dashboard")
+                ->causedBy($request->user())
+                ->performedOn($content)
+                ->event("created")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "attributes" => $content->toArray(),
+                ])
+                ->log("Menambahkan dashboard baru: " . $content->name);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             ["message" => "Menu Content added successfully."],
@@ -31,26 +48,32 @@ class MenuContentController extends Controller
         $validation = $request->validate([
             "id" => ["required", "string"],
             "name" => [
-                "required_without:description,superset_id,menu_id,visibility",
+                "sometimes",
+                "nullable",
                 "string",
                 "max:255",
             ],
             "description" => [
-                "required_without:name,superset_id,menu_id,visibility",
+                "sometimes",
+                "nullable",
                 "string",
+                "max:1000",
             ],
             "superset_id" => [
-                "required_without:description,name,menu_id,visibility",
+                "sometimes",
+                "nullable",
                 "string",
-                "size:36",
+                "max:1000",
             ],
             "menu_id" => [
-                "required_without:description,superset_id,name,visibility",
+                "sometimes",
+                "nullable",
                 "integer",
                 "exists:menus,id",
             ],
             "visibility" => [
-                "required_without:description,superset_id,menu_id,name",
+                "sometimes",
+                "nullable",
                 "in:public,private,off",
             ],
         ]);
@@ -64,6 +87,8 @@ class MenuContentController extends Controller
             );
         }
 
+        $oldAttributes = $menu->toArray();
+
         $menu->update(
             collect($validation)
                 ->only([
@@ -73,8 +98,25 @@ class MenuContentController extends Controller
                     "menu_id",
                     "visibility",
                 ])
+                ->filter(fn($val) => $val !== null)
                 ->all(),
         );
+
+        try {
+            activity("dashboard")
+                ->causedBy($request->user())
+                ->performedOn($menu)
+                ->event("updated")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "old" => $oldAttributes,
+                    "attributes" => $menu->fresh()->toArray(),
+                ])
+                ->log("Memperbarui dashboard: " . $menu->name);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json([
             "message" => "Menu Content updated successfully.",
@@ -87,18 +129,34 @@ class MenuContentController extends Controller
             "id" => ["required", "string"],
         ]);
 
-        $findExist = MenuContent::where([
-            "id" => $validation["id"],
-        ])->exists();
+        $content = MenuContent::find((int) $validation["id"]);
 
-        if (!$findExist) {
+        if (!$content) {
             return response()->json(
                 ["message" => "Menu Content does not exist."],
                 Response::HTTP_NOT_FOUND,
             );
         }
 
-        MenuContent::destroy((int) $validation["id"]);
+        $oldAttributes = $content->toArray();
+        $name = $content->name;
+
+        $content->delete();
+
+        try {
+            activity("dashboard")
+                ->causedBy($request->user())
+                ->performedOn($content)
+                ->event("deleted")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "old" => $oldAttributes,
+                ])
+                ->log("Menghapus dashboard: " . $name);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             ["message" => "Menu Content deleted successfully."],

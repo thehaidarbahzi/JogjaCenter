@@ -15,6 +15,9 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             UserSeeder::class,
             UserRoleSeeder::class,
+            MenuAndContentSeeder::class,
+            PreferenceSeeder::class,
+            SupersetSeeder::class,
         ]);
     }
 }

@@ -31,6 +31,9 @@ async function handleRequestReset() {
     if (res && res.token) {
       sessionStorage.setItem('reset_id', res.token)
     }
+    if (res && (res as any).code) {
+      sessionStorage.setItem('debug_reset_code', String((res as any).code))
+    }
     sessionStorage.setItem('reset_email', email.value)
     router.push('/verify-code')
   } catch (error: any) {

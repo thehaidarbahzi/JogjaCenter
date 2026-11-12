@@ -52,4 +52,12 @@ export const supersetService = {
         })
         return response.data
     },
+
+    async fetchGuestToken(dashboardId?: string): Promise<{ token: string; dashboard_id: string; superset_domain: string }> {
+        const response = await apiClient.post<{ token: string; dashboard_id: string; superset_domain: string }>(
+            '/app/dashboard/guest-token',
+            dashboardId ? { dashboard_id: dashboardId } : {}
+        )
+        return response.data
+    },
 }

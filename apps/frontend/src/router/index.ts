@@ -68,6 +68,11 @@ const routes = [
                 name: 'dashboard-detail',
                 component: () => import('@/views/DashboardDetailView.vue'),
             },
+            {
+                path: 'dashboard/view/:dashboardId',
+                name: 'dashboard-view-direct',
+                component: () => import('@/views/DashboardDetailView.vue'),
+            },
 
             // Modul Kelola User Admin (Superadmin only)
             {
@@ -87,8 +92,7 @@ const routes = [
             },
 
             // Modul Kelola Parent (Kategori Sektor)
-            // Superadmin: Create, Update, Delete, View
-            // Admin: Update, Delete, View (Create is hidden & forbidden)
+            // Superadmin & Admin: Create, Update, Delete, View (sesuai SRS)
             {
                 path: 'admin/parents',
                 name: 'admin-parents',
@@ -221,14 +225,13 @@ router.beforeEach((to, _from, next) => {
     }
 
     // 4. Admin role:
-    // Can access: /admin/parents (except create), /admin/dashboards, /admin/superset, /admin/logs
-    // Forbidden: /admin/users, /admin/roles, /admin/preferences, /admin/parents/create
+    // Can access: /admin/parents (including create), /admin/dashboards, /admin/superset, /admin/logs
+    // Forbidden: /admin/users, /admin/roles, /admin/preferences
     if (isAdminRoute && role === 'Admin') {
         if (
             to.path.startsWith('/admin/users') ||
             to.path.startsWith('/admin/roles') ||
-            to.path.startsWith('/admin/preferences') ||
-            to.path === '/admin/parents/create'
+            to.path.startsWith('/admin/preferences')
         ) {
             return next('/dashboard')
         }

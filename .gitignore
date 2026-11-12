@@ -20,6 +20,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 /.cursor/
 /.codex/
 /.fleet/
+.ai/
 .DS_Store
 Thumbs.db
 *.suo
@@ -43,6 +44,8 @@ apps/backend/.phpactor.json
 apps/backend/_ide_helper.php
 apps/backend/Homestead.json
 apps/backend/Homestead.yaml
+apps/backend/updategithub/
+apps/backend/plainTextToken
 
 apps/frontend/.vscode
 apps/frontend/node_modules/

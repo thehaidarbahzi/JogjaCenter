@@ -110,10 +110,10 @@ async function loadDashboards() {
   }
 }
 
-// Summary Metrics
-const totalDashboard = computed(() => 24)
-const totalTerbit = computed(() => 18)
-const totalDraft = computed(() => 6)
+// Summary Metrics (dynamic reactive calculations)
+const totalDashboard = computed(() => dashboards.value.length)
+const totalTerbit = computed(() => dashboards.value.filter((d) => d.publikasi === 'Public').length)
+const totalDraft = computed(() => dashboards.value.filter((d) => d.publikasi === 'Draft').length)
 
 // Search & Filter
 const searchQuery = ref('')

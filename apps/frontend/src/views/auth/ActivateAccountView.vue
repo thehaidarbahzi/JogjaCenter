@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Eye, EyeOff, Check, X } from 'lucide-vue-next'
 import logoUrl from '@/assets/logo.svg'
 import { authService } from '@/services/authService'
+import { usePreferencesStore } from '@/stores/preferencesStore'
 
 const router = useRouter()
 const route = useRoute()
+const preferencesStore = usePreferencesStore()
 
 // View states matching Figma: 'form' (1:2604/1:2616) | 'success' (1:2628) | 'expired' (1:2637)
 const flowState = ref<'form' | 'success' | 'expired'>('form')
@@ -22,6 +24,7 @@ const showPassword = ref(false)
 const showConfirmPassword = ref(false)
 const passwordMismatch = ref(false)
 const isLoading = ref(false)
+const errorMessage = ref('')
 
 const invitationToken =
   (route.params.id as string) ||
@@ -29,8 +32,15 @@ const invitationToken =
   (route.query.id as string) ||
   ''
 
+onMounted(() => {
+  if (!invitationToken) {
+    flowState.value = 'expired'
+  }
+})
+
 async function handleSubmit() {
   passwordMismatch.value = false
+  errorMessage.value = ''
 
   // Validate passwords match (Figma 1:2616: Password tidak sama)
   if (form.value.password !== form.value.confirmPassword) {
@@ -38,30 +48,23 @@ async function handleSubmit() {
     return
   }
 
+  if (form.value.password.length < 8) {
+    errorMessage.value = 'Password minimal harus 8 karakter.'
+    return
+  }
+
   isLoading.value = true
 
   try {
-    if (invitationToken) {
-      await authService.acceptInvitation({
-        id: invitationToken,
-        password: form.value.password,
-        fullname: form.value.fullName,
-      })
-    }
-
-    // Save newly activated user credentials into localStorage for local login testing fallback
-    const activatedUser = {
-      name: form.value.fullName,
-      username: form.value.username,
-      email: `${form.value.username}@jogjakota.go.id`,
+    await authService.acceptInvitation({
+      id: invitationToken,
       password: form.value.password,
-      role: 'Admin',
-      initials: form.value.fullName.slice(0, 2).toUpperCase(),
-    }
-    localStorage.setItem('registered_user', JSON.stringify(activatedUser))
+      fullname: form.value.fullName,
+    })
 
     flowState.value = 'success'
   } catch (error: any) {
+    console.error('Activation failed:', error)
     flowState.value = 'expired'
   } finally {
     isLoading.value = false
@@ -73,7 +76,7 @@ function handleGoToLogin() {
 }
 
 function handleContactAdmin() {
-  window.location.href = 'mailto:admin@jogjakota.go.id'
+  window.location.href = `mailto:${preferencesStore.footer.email || 'admin@jogjakota.go.id'}`
 }
 </script>
 
@@ -83,7 +86,11 @@ function handleContactAdmin() {
       <!-- Logo Jogja Center -->
       <div class="flex justify-center mb-6">
         <router-link to="/" class="inline-block select-none">
-          <img :src="logoUrl" alt="Jogja Center Logo" class="h-10 w-10 object-contain" />
+          <img
+            :src="preferencesStore.identitas.logoUrl || logoUrl"
+            :alt="preferencesStore.identitas.appName || 'Jogja Center Logo'"
+            class="h-10 w-10 object-contain"
+          />
         </router-link>
       </div>
 
@@ -92,6 +99,10 @@ function handleContactAdmin() {
         <div class="mb-6">
           <h1 class="text-[24px] font-bold text-[#0f172a] leading-[32px] tracking-tight">Aktivasi Akun</h1>
           <p class="text-[14px] text-[#475569] mt-1 leading-[22px]">Lengkapi data untuk mengaktifkan akun Anda</p>
+        </div>
+
+        <div v-if="errorMessage" class="mb-4 p-3 bg-red-50 border border-red-200 rounded-[8px] text-[13px] text-red-600">
+          {{ errorMessage }}
         </div>
 
         <form @submit.prevent="handleSubmit" class="space-y-[16px]">
@@ -142,7 +153,7 @@ function handleContactAdmin() {
               </button>
             </div>
             <p class="text-[12px] text-[#64748b] mt-1 leading-[18px]">
-              Min. 8 karakter, huruf besar, huruf kecil, dan angka
+              Minimal 8 karakter
             </p>
           </div>
 
@@ -172,7 +183,6 @@ function handleContactAdmin() {
                 <Eye v-else class="size-[20px]" />
               </button>
             </div>
-            <!-- Error message Figma 1:2616: Password tidak sama -->
             <p v-if="passwordMismatch" class="text-[12px] text-red-500 mt-1 font-medium">
               Password tidak sama
             </p>
@@ -182,7 +192,8 @@ function handleContactAdmin() {
           <button
             type="submit"
             :disabled="isLoading"
-            class="w-full h-[48px] mt-2 rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] active:bg-[#183884] text-[14px] font-medium text-white transition shadow-xs cursor-pointer disabled:opacity-50 flex items-center justify-center"
+            class="w-full h-[48px] mt-2 rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer disabled:opacity-50 flex items-center justify-center hover:brightness-110 active:brightness-95"
+            :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
           >
             <span v-if="!isLoading">Aktifkan Akun</span>
             <span v-else>Memproses...</span>
@@ -200,14 +211,15 @@ function handleContactAdmin() {
         <div>
           <h2 class="text-[20px] font-bold text-[#0f172a] tracking-tight">Akun Berhasil Diaktifkan!</h2>
           <p class="text-[14px] text-[#475569] mt-2 leading-relaxed max-w-xs mx-auto">
-            Akun Anda sudah aktif dan siap digunakan. Silakan masuk untuk mulai menggunakan layanan Jogja Center.
+            Akun Anda sudah aktif dan tersimpan di database. Silakan masuk untuk mulai menggunakan layanan Jogja Center.
           </p>
         </div>
 
         <button
           type="button"
           @click="handleGoToLogin"
-          class="w-full h-[48px] mt-4 rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center"
+          class="w-full h-[48px] mt-4 rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center hover:brightness-110 active:brightness-95"
+          :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
         >
           Masuk ke Akun
         </button>
@@ -221,7 +233,7 @@ function handleContactAdmin() {
         </div>
 
         <div>
-          <h2 class="text-[20px] font-bold text-[#0f172a] tracking-tight">Tautan Kedaluwarsa</h2>
+          <h2 class="text-[20px] font-bold text-[#0f172a] tracking-tight">Tautan Kedaluwarsa / Tidak Valid</h2>
           <p class="text-[14px] text-[#475569] mt-2 leading-relaxed max-w-xs mx-auto">
             Tautan aktivasi akun sudah tidak berlaku atau sudah pernah digunakan. Hubungi admin untuk mendapatkan tautan baru.
           </p>
@@ -231,7 +243,8 @@ function handleContactAdmin() {
           <button
             type="button"
             @click="handleContactAdmin"
-            class="w-full h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center"
+            class="w-full h-[48px] rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center hover:brightness-110 active:brightness-95"
+            :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
           >
             Hubungi Admin
           </button>

@@ -1,8 +1,34 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import monitoringPanelSvg from '@/assets/monitoring-panel.svg'
+import { usePreferencesStore } from '@/stores/preferencesStore'
+import tuguJpg from '@/assets/tugu.jpg'
 
 const router = useRouter()
+const preferencesStore = usePreferencesStore()
+
+const heroTitle = computed(() => {
+  return preferencesStore.banner.title || 'Pusat Monitoring dan Informasi Jogja Center'
+})
+
+const heroDescription = computed(() => {
+  return (
+    preferencesStore.banner.description ||
+    'Pantau perkembangan Daerah Istimewa Yogyakarta dan temukan informasi publik yang akurat, terintegrasi, serta mudah dipahami dalam satu pusat data.'
+  )
+})
+
+const heroCtaText = computed(() => {
+  return preferencesStore.banner.ctaText || 'Lihat Dashboard'
+})
+
+const heroImage = computed(() => {
+  return preferencesStore.banner.imageUrl || tuguJpg
+})
+
+const primaryColor = computed(() => {
+  return preferencesStore.warna.primary || '#2952cc'
+})
 
 function handleGoToDashboard() {
   router.push('/dashboard')
@@ -16,26 +42,27 @@ function handleGoToDashboard() {
       <!-- Hero Copy (w-[560px], gap-[24px]) -->
       <div class="flex flex-col gap-[24px] items-start w-full lg:w-[560px] shrink-0">
         <h1 class="font-semibold text-[28px] leading-[36px] text-[#0f172a] tracking-tight">
-          Pusat Monitoring dan Informasi Jogja Center
+          {{ heroTitle }}
         </h1>
         <p class="font-normal text-[16px] leading-[26px] text-[#475569]">
-          Pantau perkembangan Daerah Istimewa Yogyakarta dan temukan informasi publik yang akurat, terintegrasi, serta mudah dipahami dalam satu pusat data.
+          {{ heroDescription }}
         </p>
         <button
           type="button"
           @click="handleGoToDashboard"
-          class="w-[196px] h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] active:bg-[#183884] text-white font-medium text-[14px] leading-[20px] transition cursor-pointer flex items-center justify-center shadow-xs"
+          class="w-[196px] h-[48px] rounded-[8px] text-white font-medium text-[14px] leading-[20px] transition cursor-pointer flex items-center justify-center shadow-xs hover:brightness-110 active:brightness-95"
+          :style="{ backgroundColor: primaryColor }"
         >
-          Lihat Dashboard &nbsp;→
+          {{ heroCtaText }} &nbsp;→
         </button>
       </div>
 
-      <!-- Hero Illustration (Figma 1:4640: Monitoring panel) -->
+      <!-- Hero Illustration -->
       <div class="flex-1 w-full flex items-center justify-center lg:justify-end min-w-px">
         <img
-          :src="monitoringPanelSvg"
-          alt="Monitoring Panel"
-          class="w-full max-w-[406px] h-auto select-none"
+          :src="heroImage"
+          alt="Tugu Yogyakarta"
+          class="w-full max-w-[480px] h-auto rounded-[16px] object-cover shadow-md select-none border border-slate-200"
         />
       </div>
     </div>

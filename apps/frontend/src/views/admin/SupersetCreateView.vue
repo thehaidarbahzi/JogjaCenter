@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-vue-next'
+import { Eye, EyeOff, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-vue-next'
 import { supersetService } from '@/services/supersetService'
 
 const router = useRouter()
@@ -9,6 +9,7 @@ const router = useRouter()
 const host = ref('')
 const username = ref('')
 const password = ref('')
+const showPassword = ref(false)
 
 const isTesting = ref(false)
 const testStatus = ref<'none' | 'success' | 'failed'>('none')
@@ -17,12 +18,13 @@ const errorMessage = ref('')
 
 function handleTestConnection() {
   if (!host.value.trim()) {
-    alert('Masukkan Host Server terlebih dahulu.')
+    errorMessage.value = 'Masukkan Host Server terlebih dahulu.'
     return
   }
 
   isTesting.value = true
   testStatus.value = 'none'
+  errorMessage.value = ''
 
   setTimeout(() => {
     isTesting.value = false
@@ -52,125 +54,134 @@ async function handleSave() {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-4xl mx-auto selection:bg-blue-100 font-sans">
-    <!-- Header (Figma: Tambah Superset) -->
-    <div class="flex items-center justify-between">
-      <div>
-        <nav class="text-xs text-blue-600 font-medium mb-1">
-          <router-link to="/admin/superset" class="hover:underline">Superset</router-link>
-          <span class="text-slate-400 mx-1.5">/</span>
-          <span class="text-slate-600">Tambah</span>
-        </nav>
-        <h1 class="text-2xl font-bold tracking-tight text-slate-900">Tambah Superset</h1>
-        <p class="text-xs text-slate-500 mt-1">
-          Hubungkan workspace Superset baru ke pusat data Jogja Center.
-        </p>
-      </div>
-
-      <router-link
-        to="/admin/superset"
-        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-      >
-        <ArrowLeft class="h-3.5 w-3.5" />
-        <span>Kembali</span>
-      </router-link>
+  <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
+    <!-- Header & Breadcrumbs (Figma: Tambah Superset - Hi-Fi v2) -->
+    <div class="flex flex-col gap-[4px] items-start w-full">
+      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
+        <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Superset</router-link>
+        <span class="text-[#64748b]">/</span>
+        <span class="text-[#64748b]">Baru</span>
+      </nav>
+      <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
+        Tambah Superset
+      </h1>
+      <p class="font-normal text-[14px] leading-[22px] text-[#475569] w-full">
+        Hubungkan workspace Superset baru ke pusat data Jogja Center.
+      </p>
     </div>
 
-    <!-- Form Container -->
-    <form @submit.prevent="handleSave" class="bg-white rounded-xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-5">
-      <!-- Error Feedback Banner -->
-      <div
-        v-if="errorMessage"
-        class="flex items-center gap-2 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"
-      >
-        <AlertCircle class="h-4 w-4 text-rose-600 shrink-0" />
-        <span>{{ errorMessage }}</span>
+    <!-- Error Alert -->
+    <div
+      v-if="errorMessage"
+      class="p-[14px] bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700 flex items-center gap-2"
+    >
+      <AlertCircle class="size-4 shrink-0 text-rose-600" />
+      <span>{{ errorMessage }}</span>
+    </div>
+
+    <!-- Success Alert -->
+    <div
+      v-if="testStatus === 'success'"
+      class="p-[14px] bg-emerald-50 border border-emerald-200 rounded-[8px] text-[13px] text-emerald-800 flex items-center gap-2"
+    >
+      <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
+      <span>Koneksi berhasil terhubung dengan host server Superset.</span>
+    </div>
+
+    <!-- Form Container (Figma: Connection form) -->
+    <form @submit.prevent="handleSave" class="flex flex-col gap-[24px] w-full">
+      <div class="bg-white rounded-[12px] border border-[#e2e8f0] p-[24px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-col gap-[24px] w-full">
+        <!-- Host Server -->
+        <div class="flex flex-col gap-[4px] items-start w-full">
+          <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+            Host Server <span class="text-rose-500">*</span>
+          </label>
+          <input
+            v-model="host"
+            type="text"
+            required
+            placeholder="host"
+            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs font-mono"
+          />
+        </div>
+
+        <!-- Username -->
+        <div class="flex flex-col gap-[4px] items-start w-full">
+          <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+            Username <span class="text-rose-500">*</span>
+          </label>
+          <input
+            v-model="username"
+            type="text"
+            required
+            placeholder="Masukkan username"
+            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+          />
+        </div>
+
+        <!-- Password -->
+        <div class="flex flex-col gap-[4px] items-start w-full">
+          <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+            Password <span class="text-rose-500">*</span>
+          </label>
+          <div class="relative w-full">
+            <input
+              v-model="password"
+              :type="showPassword ? 'text' : 'password'"
+              required
+              placeholder="Masukkan kata sandi"
+              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[44px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+            />
+            <button
+              type="button"
+              @click="showPassword = !showPassword"
+              class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] transition cursor-pointer p-1"
+              tabindex="-1"
+              aria-label="Toggle password visibility"
+            >
+              <Eye v-if="!showPassword" class="size-[20px]" />
+              <EyeOff v-else class="size-[20px]" />
+            </button>
+          </div>
+        </div>
       </div>
 
-      <!-- Test Connection Feedback Banner -->
-      <div
-        v-if="testStatus === 'success'"
-        class="flex items-center gap-2 p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium"
-      >
-        <CheckCircle2 class="h-4 w-4 text-emerald-600 shrink-0" />
-        <span>Koneksi berhasil terhubung dengan host server Superset.</span>
-      </div>
+      <!-- Description below form card -->
+      <p class="font-normal text-[14px] leading-[22px] text-[#475569] w-full">
+        Lakukan Test Connection sebelum menyimpan perubahan.
+      </p>
 
-      <!-- Host Server Input -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-          Host Server <span class="text-rose-500">*</span>
-        </label>
-        <input
-          v-model="host"
-          type="text"
-          required
-          placeholder="host"
-          class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-        />
-      </div>
-
-      <!-- Username Input -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-          Username <span class="text-rose-500">*</span>
-        </label>
-        <input
-          v-model="username"
-          type="text"
-          required
-          placeholder="Masukkan username"
-          class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-        />
-      </div>
-
-      <!-- Password Input -->
-      <div>
-        <label class="block text-xs font-semibold text-slate-700 mb-1.5">
-          Password <span class="text-rose-500">*</span>
-        </label>
-        <input
-          v-model="password"
-          type="password"
-          required
-          placeholder="Masukkan kata sandi"
-          class="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white transition"
-        />
-      </div>
-
-      <!-- Test Connection Row (Figma: Lakukan Test Connection sebelum menyimpan perubahan) -->
-      <div class="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-100">
-        <span class="text-xs text-slate-500">
-          Lakukan Test Connection sebelum menyimpan perubahan.
-        </span>
+      <!-- Form actions (Figma: Form actions) -->
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 w-full">
+        <!-- Test Connection Button -->
         <button
           type="button"
           @click="handleTestConnection"
           :disabled="isTesting"
-          class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition cursor-pointer self-start sm:self-auto disabled:opacity-60"
+          class="h-[48px] w-full sm:w-[184px] rounded-[8px] bg-[#183278] hover:bg-[#12255a] active:bg-[#0d1a3f] text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70"
         >
-          <RefreshCw class="h-3.5 w-3.5" :class="{ 'animate-spin': isTesting }" />
+          <RefreshCw class="size-[16px]" :class="{ 'animate-spin': isTesting }" />
           <span>{{ isTesting ? 'Menguji...' : 'Test Connection' }}</span>
         </button>
-      </div>
 
-      <!-- Actions -->
-      <div class="pt-6 border-t border-slate-100 flex items-center justify-end gap-3">
-        <router-link
-          to="/admin/superset"
-          class="px-5 py-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-        >
-          Batal
-        </router-link>
-
-        <button
-          type="submit"
-          :disabled="isSaving"
-          class="rounded-lg bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white px-5 py-2.5 text-xs font-semibold transition shadow-2xs cursor-pointer disabled:opacity-70"
-        >
-          <span v-if="!isSaving">Simpan</span>
-          <span v-else>Menyimpan...</span>
-        </button>
+        <!-- Save actions (Batal & Simpan Koneksi) -->
+        <div class="flex items-center gap-[12px] w-full sm:w-auto justify-end">
+          <button
+            type="button"
+            @click="router.push('/admin/superset')"
+            class="h-[48px] flex-1 sm:flex-none sm:w-[132px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            :disabled="isSaving"
+            class="h-[48px] flex-1 sm:flex-none sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:opacity-70"
+          >
+            <span v-if="!isSaving">Simpan Koneksi</span>
+            <span v-else>Menyimpan...</span>
+          </button>
+        </div>
       </div>
     </form>
   </div>

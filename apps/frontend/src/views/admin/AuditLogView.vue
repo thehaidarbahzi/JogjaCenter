@@ -28,10 +28,10 @@ export interface LogItem {
 const defaultMockLogs: LogItem[] = [
   {
     id: 1,
-    code: '—',
+    code: 'LOG-0001',
     name: 'Dimas Pratama',
-    email: '—',
-    role: '—',
+    email: 'dimas@jogjakota.go.id',
+    role: 'Superadmin',
     activity: 'Menguji koneksi Superset Produksi',
     module: 'Superset',
     time: '30 Sep, 10.42.18',
@@ -50,10 +50,10 @@ const defaultMockLogs: LogItem[] = [
   },
   {
     id: 2,
-    code: '—',
+    code: 'LOG-0002',
     name: 'Sinta Maharani',
-    email: '—',
-    role: '—',
+    email: 'sinta@jogjakota.go.id',
+    role: 'Admin',
     activity: 'Memperbarui izin Admin Konten',
     module: 'Hak Akses',
     time: '30 Sep, 10.36.02',
@@ -61,13 +61,13 @@ const defaultMockLogs: LogItem[] = [
     device: 'Chrome 128 • Windows 11 • Perangkat terkelola',
     ip: '10.12.8.41 • Jaringan internal Pemkot Yogyakarta',
     beforeJson: {
-      role: 'Admin Konten',
+      role: 'Admin',
       module: 'Superset',
       permissions: ['lihat', 'buat', 'ubah'],
       scope: 'workspace:pariwisata',
     },
     afterJson: {
-      role: 'Admin Konten',
+      role: 'Admin',
       module: 'Superset',
       permissions: ['lihat', 'buat', 'ubah', 'uji_koneksi'],
       scope: 'workspace:pariwisata',
@@ -75,11 +75,11 @@ const defaultMockLogs: LogItem[] = [
   },
   {
     id: 3,
-    code: '—',
+    code: 'LOG-0003',
     name: 'Raka Wicaksana',
-    email: '—',
-    role: '—',
-    activity: 'Menghapus dashboard uji coba',
+    email: 'raka@jogjakota.go.id',
+    role: 'User',
+    activity: 'Melihat dashboard pariwisata',
     module: 'Dashboard',
     time: '30 Sep, 10.21.44',
     fullTimestamp: '30 September 2026, 10.21.44 WIB',
@@ -92,7 +92,7 @@ const defaultMockLogs: LogItem[] = [
     },
     afterJson: {
       dashboard_id: 104,
-      action: 'deleted',
+      action: 'viewed',
     },
   },
 ]
@@ -142,9 +142,18 @@ function formatFullTimestamp(isoStr: string) {
 }
 
 function mapApiLogToItem(apiLog: ActivityLogItem): LogItem {
-  const roleName = apiLog.causer?.roles && Array.isArray(apiLog.causer.roles) && apiLog.causer.roles.length > 0
-    ? (typeof apiLog.causer.roles[0] === 'string' ? apiLog.causer.roles[0] : (apiLog.causer.roles[0] as any).name)
-    : (apiLog.causer ? 'Admin' : 'Sistem')
+  let roleName = 'User'
+  if (apiLog.causer?.roles && Array.isArray(apiLog.causer.roles) && apiLog.causer.roles.length > 0) {
+    const firstRole = typeof apiLog.causer.roles[0] === 'string'
+      ? apiLog.causer.roles[0]
+      : (apiLog.causer.roles[0] as any).name
+    const rLower = (firstRole || '').toLowerCase().replace(/\s+/g, '')
+    if (rLower === 'superadmin') roleName = 'Superadmin'
+    else if (rLower === 'admin') roleName = 'Admin'
+    else roleName = 'User'
+  } else if (apiLog.causer) {
+    roleName = 'Admin'
+  }
 
   const modName = apiLog.log_name
     ? apiLog.log_name.charAt(0).toUpperCase() + apiLog.log_name.slice(1)
@@ -206,7 +215,8 @@ const filteredLogs = computed(() => {
       item.email.toLowerCase().includes(q)
 
     const matchesRole =
-      selectedRole.value === 'Semua role' || item.role.toLowerCase() === selectedRole.value.toLowerCase()
+      selectedRole.value === 'Semua role' ||
+      item.role.toLowerCase().replace(/\s+/g, '') === selectedRole.value.toLowerCase().replace(/\s+/g, '')
 
     const matchesMod =
       selectedModule.value === 'Semua modul' || item.module.toLowerCase() === selectedModule.value.toLowerCase()
@@ -261,7 +271,7 @@ function closeDetail() {
             <div class="p-[16px] overflow-y-auto space-y-[8px] flex-1 text-[#e2e8f0] font-mono text-[12px] leading-[18px]">
               <div class="flex gap-[12px] items-start">
                 <div class="w-[4px] h-[18px] bg-[#64748b] rounded-[2px] shrink-0"></div>
-                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.beforeJson ? JSON.stringify(activeDetailLog.beforeJson, null, 2) : '{\n  "role": "Admin Konten",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
+                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.beforeJson ? JSON.stringify(activeDetailLog.beforeJson, null, 2) : '{\n  "role": "Admin",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
               </div>
             </div>
           </div>
@@ -275,7 +285,7 @@ function closeDetail() {
             <div class="p-[16px] overflow-y-auto space-y-[8px] flex-1 text-[#e2e8f0] font-mono text-[12px] leading-[18px]">
               <div class="flex gap-[12px] items-start">
                 <div class="w-[4px] h-[18px] bg-[#15803d] rounded-[2px] shrink-0"></div>
-                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.afterJson ? JSON.stringify(activeDetailLog.afterJson, null, 2) : '{\n  "role": "Admin Konten",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah", "uji_koneksi"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
+                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.afterJson ? JSON.stringify(activeDetailLog.afterJson, null, 2) : '{\n  "role": "Admin",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah", "uji_koneksi"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
               </div>
             </div>
           </div>
@@ -308,7 +318,7 @@ function closeDetail() {
           />
         </div>
 
-        <!-- Role -->
+        <!-- Role: Hanya 3 role (Superadmin, Admin, User) -->
         <div class="w-[170px]">
           <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Role</label>
           <div class="relative">
@@ -319,10 +329,7 @@ function closeDetail() {
               <option value="Semua role">Semua role</option>
               <option value="Superadmin">Superadmin</option>
               <option value="Admin">Admin</option>
-              <option value="Admin Konten">Admin Konten</option>
-              <option value="Analis Data">Analis Data</option>
-              <option value="Editor">Editor</option>
-              <option value="Sistem">Sistem</option>
+              <option value="User">User</option>
             </select>
             <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
           </div>
