@@ -32,8 +32,8 @@ const heroImage = computed(() => {
   return preferencesStore.banner.imageUrl || tuguJpg
 })
 
-const primaryColor = computed(() => {
-  return preferencesStore.warna.primary || '#2952cc'
+const buttonColor = computed(() => {
+  return preferencesStore.warna.secondary || '#2952cc'
 })
 
 function handleGoToDashboard() {
@@ -43,24 +43,30 @@ function handleGoToDashboard() {
 
 <template>
   <div
-    class="flex-1 flex items-center bg-[#f8fafc] w-full min-h-[calc(100vh-64px-316px)]"
+    class="flex-1 flex items-center w-full min-h-[calc(100vh-64px-316px)] transition-colors"
     :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
   >
     <!-- Hero Container (Figma 1:4631: px-[80px] py-[96px], gap-[80px]) -->
     <div class="w-full max-w-[1440px] mx-auto px-6 sm:px-12 lg:px-[80px] py-12 lg:py-[96px] flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-[80px]">
       <!-- Hero Copy (w-[560px], gap-[24px]) -->
       <div class="flex flex-col gap-[24px] items-start w-full lg:w-[560px] shrink-0">
-        <h1 class="font-semibold text-[28px] leading-[36px] text-[#0f172a] tracking-tight">
+        <h1
+          class="font-semibold text-[28px] leading-[36px] tracking-tight transition-colors"
+          :style="{ color: preferencesStore.warna.textColor || '#0f172a' }"
+        >
           {{ heroTitle }}
         </h1>
-        <p class="font-normal text-[16px] leading-[26px] text-[#475569]">
+        <p
+          class="font-normal text-[16px] leading-[26px] transition-colors"
+          :style="{ color: preferencesStore.warna.textColor || '#475569', opacity: preferencesStore.warna.textColor ? 0.85 : 1 }"
+        >
           {{ heroDescription }}
         </p>
         <button
           type="button"
           @click="handleGoToDashboard"
           class="w-[196px] h-[48px] rounded-[8px] text-white font-medium text-[14px] leading-[20px] transition cursor-pointer flex items-center justify-center shadow-xs hover:brightness-110 active:brightness-95"
-          :style="{ backgroundColor: primaryColor }"
+          :style="{ backgroundColor: buttonColor }"
         >
           {{ heroCtaText }} &nbsp;→
         </button>

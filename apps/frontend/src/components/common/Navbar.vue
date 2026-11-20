@@ -26,7 +26,7 @@ async function handleLogout() {
 <template>
   <header
     class="h-[64px] text-white flex items-center justify-between px-[32px] sticky top-0 z-40 select-none border-b border-black/10 transition-colors"
-    :style="{ backgroundColor: preferencesStore.warna.secondary || '#0f2260' }"
+    :style="{ backgroundColor: preferencesStore.warna.primary || '#0f2260' }"
   >
     <!-- Brand Identity -->
     <router-link to="/" class="flex items-center gap-[12px] hover:opacity-95 transition">
@@ -113,7 +113,7 @@ async function handleLogout() {
         type="button"
         @click="handleLogin"
         class="rounded-[8px] px-[20px] py-[8px] text-[14px] font-medium text-white transition cursor-pointer shadow-xs hover:brightness-110 active:brightness-95"
-        :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
+        :style="{ backgroundColor: preferencesStore.warna.secondary || '#2952cc' }"
       >
         Login
       </button>

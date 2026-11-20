@@ -80,9 +80,9 @@ export const usePreferencesStore = defineStore('preferences', () => {
   })
 
   const warna = ref<WarnaSettings>({
-    primary: '#2952CC',
-    secondary: '#0F2260',
-    textColor: '#000000',
+    primary: '#0F2260',
+    secondary: '#2952CC',
+    textColor: '#0f172a',
     bgColor: '#F8FAFC',
   })
 
@@ -148,9 +148,11 @@ export const usePreferencesStore = defineStore('preferences', () => {
     }
     if (warna.value.textColor) {
       root.style.setProperty('--color-text', warna.value.textColor)
+      document.body.style.color = warna.value.textColor
     }
     if (warna.value.bgColor) {
       root.style.setProperty('--color-bg', warna.value.bgColor)
+      document.body.style.backgroundColor = warna.value.bgColor
     }
 
     // 2. Apply Favicon directly to link[rel='icon']

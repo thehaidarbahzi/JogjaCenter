@@ -177,7 +177,7 @@ class UserController extends Controller
             "inviter" => ["nullable", "integer", "exists:users,id"],
         ]);
 
-        if (User::where("email", $validation["email"])->exists()) {
+        if (User::withoutTrashed()->where("email", $validation["email"])->exists()) {
             return response()->json(
                 ["message" => "Pengguna dengan email ini sudah terdaftar."],
                 Response::HTTP_CONFLICT,
@@ -265,8 +265,9 @@ class UserController extends Controller
 
         return response()->json(
             [
-                "message" => "Invitation accepted. You can now create account.",
+                "valid" => true,
                 "email" => $invitation->email,
+                "role_id" => $invitation->role_id,
             ],
             Response::HTTP_OK,
         );
@@ -310,7 +311,6 @@ class UserController extends Controller
                 "string",
                 "min:5",
                 "max:30",
-                Rule::unique("users", "username")->withoutTrashed(),
             ],
         ]);
 
@@ -321,21 +321,30 @@ class UserController extends Controller
         $username = $request->input("username")
             ?: explode("@", $invitation->email)[0];
 
-        $user = User::where("email", $invitation->email)->first();
+        $user = User::withTrashed()->where("email", $invitation->email)->first();
 
-        if ($user) {
+        if ($user && !$user->trashed()) {
             return response()->json(
                 ["message" => "User already exists."],
                 Response::HTTP_CONFLICT,
             );
         }
 
-        $user = User::create([
-            "username" => $username,
-            "fullname" => $fullname,
-            "email" => $invitation->email,
-            "password" => $validation["password"],
-        ]);
+        if ($user && $user->trashed()) {
+            $user->restore();
+            $user->update([
+                "username" => $username,
+                "fullname" => $fullname,
+                "password" => $validation["password"],
+            ]);
+        } else {
+            $user = User::create([
+                "username" => $username,
+                "fullname" => $fullname,
+                "email" => $invitation->email,
+                "password" => $validation["password"],
+            ]);
+        }
 
         UserRole::firstOrCreate([
             "user_id" => (int) $user->id,

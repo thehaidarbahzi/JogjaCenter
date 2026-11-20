@@ -86,6 +86,49 @@ class UserInviteTest extends TestCase
             ->assertJsonStructure(['token', 'user']);
     }
 
+    public function test_can_invite_and_activate_soft_deleted_user(): void
+    {
+        $superadmin = $this->getSuperadmin();
+        $adminRole = Role::firstOrCreate(['name' => 'admin']);
+
+        // Create and soft delete an existing user
+        $email = 'softdeleted@jogjaprov.go.id';
+        $user = User::create([
+            'fullname' => 'Old User',
+            'username' => 'olduser',
+            'email' => $email,
+            'password' => bcrypt('OldPass123!'),
+        ]);
+        $user->delete();
+        $this->assertSoftDeleted('users', ['id' => $user->id]);
+
+        // Superadmin invites this email
+        $inviteRes = $this->actingAs($superadmin, 'sanctum')->postJson('/api/app/user/invite', [
+            'email' => $email,
+            'role' => $adminRole->id,
+        ]);
+        $inviteRes->assertStatus(200);
+
+        $invitationId = $inviteRes->json('invitation_id');
+
+        // User accepts invitation
+        $acceptRes = $this->postJson('/api/auth/register', [
+            'id' => $invitationId,
+            'fullname' => 'Restored User',
+            'username' => 'restoreduser',
+            'password' => 'NewPassword123!',
+        ]);
+
+        $acceptRes->assertStatus(200);
+
+        // User should no longer be soft-deleted and should have updated details
+        $restored = User::where('email', $email)->first();
+        $this->assertNotNull($restored);
+        $this->assertNull($restored->deleted_at);
+        $this->assertEquals('Restored User', $restored->fullname);
+        $this->assertEquals('restoreduser', $restored->username);
+    }
+
     public function test_cannot_invite_already_registered_user(): void
     {
         $superadmin = $this->getSuperadmin();

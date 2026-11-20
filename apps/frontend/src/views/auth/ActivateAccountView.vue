@@ -79,7 +79,13 @@ async function handleSubmit() {
     flowState.value = 'success'
   } catch (error: any) {
     console.error('Activation failed:', error)
-    flowState.value = 'expired'
+    const status = error.response?.status
+    const msg = error.response?.data?.message
+    if (status === 404 || status === 410) {
+      flowState.value = 'expired'
+    } else {
+      errorMessage.value = msg || 'Terjadi kesalahan saat mengaktifkan akun. Silakan periksa kembali data Anda.'
+    }
   } finally {
     isLoading.value = false
   }
@@ -87,10 +93,6 @@ async function handleSubmit() {
 
 function handleGoToLogin() {
   router.push('/login')
-}
-
-function handleContactAdmin() {
-  window.location.href = `mailto:${preferencesStore.footer.email || 'admin@jogjakota.go.id'}`
 }
 </script>
 
@@ -119,108 +121,108 @@ function handleContactAdmin() {
           {{ errorMessage }}
         </div>
 
-        <form @submit.prevent="handleSubmit" class="space-y-[16px]">
+        <form @submit.prevent="handleSubmit" class="space-y-4">
           <!-- Nama Lengkap -->
-          <div class="space-y-[4px]">
-            <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a]">Nama Lengkap</label>
+          <div>
+            <label class="block text-[14px] font-medium text-[#0f172a] mb-1.5">Nama Lengkap</label>
             <input
               v-model="form.fullName"
               type="text"
               required
-              maxlength="100"
               placeholder="Masukkan nama lengkap"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] px-[16px] text-[14px] outline-none transition focus:border-[#2952cc] placeholder:text-[#64748b] text-[#0f172a]"
+              class="w-full h-[48px] px-3.5 bg-white border border-[#cbd5e1] rounded-[8px] text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] transition"
             />
           </div>
 
           <!-- Username -->
-          <div class="space-y-[4px]">
-            <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a]">Username</label>
+          <div>
+            <label class="block text-[14px] font-medium text-[#0f172a] mb-1.5">Username</label>
             <input
               v-model="form.username"
               type="text"
               required
-              minlength="5"
-              maxlength="30"
-              placeholder="Masukkan username"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] px-[16px] text-[14px] outline-none transition focus:border-[#2952cc] placeholder:text-[#64748b] text-[#0f172a]"
+              placeholder="5-30 karakter"
+              class="w-full h-[48px] px-3.5 bg-white border border-[#cbd5e1] rounded-[8px] text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] transition"
             />
           </div>
 
           <!-- Password -->
-          <div class="space-y-[4px]">
-            <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a]">Password</label>
+          <div>
+            <label class="block text-[14px] font-medium text-[#0f172a] mb-1.5">Password</label>
             <div class="relative">
               <input
                 v-model="form.password"
                 :type="showPassword ? 'text' : 'password'"
                 required
-                minlength="8"
-                placeholder="Masukkan password"
-                class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] px-[16px] pr-[44px] text-[14px] outline-none transition focus:border-[#2952cc] placeholder:text-[#64748b] text-[#0f172a]"
+                placeholder="Minimal 8 karakter"
+                class="w-full h-[48px] pl-3.5 pr-10 bg-white border border-[#cbd5e1] rounded-[8px] text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] transition"
+                :class="{ 'border-rose-500 focus:border-rose-500 focus:ring-rose-500': passwordMismatch }"
               />
               <button
                 type="button"
-                tabindex="-1"
-                class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] cursor-pointer"
                 @click="showPassword = !showPassword"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-[#94a3b8] hover:text-[#64748b] transition p-1"
               >
-                <EyeOff v-if="showPassword" class="size-[20px]" />
-                <Eye v-else class="size-[20px]" />
+                <EyeOff v-if="showPassword" class="size-4" />
+                <Eye v-else class="size-4" />
               </button>
             </div>
             <p class="text-[12px] text-[#64748b] mt-1 leading-[18px]">
-              Minimal 8 karakter
+              Min. 8 karakter (kombinasi huruf besar, huruf kecil, dan angka)
             </p>
           </div>
 
           <!-- Konfirmasi Password -->
-          <div class="space-y-[4px]">
-            <label class="block text-[14px] font-medium leading-[20px] text-[#0f172a]">Konfirmasi Password</label>
+          <div>
+            <label class="block text-[14px] font-medium text-[#0f172a] mb-1.5">Konfirmasi Password</label>
             <div class="relative">
               <input
                 v-model="form.confirmPassword"
                 :type="showConfirmPassword ? 'text' : 'password'"
                 required
                 placeholder="Ulangi password"
-                :class="[
-                  'w-full h-[48px] rounded-[8px] border px-[16px] pr-[44px] text-[14px] outline-none transition placeholder:text-[#64748b] text-[#0f172a]',
-                  passwordMismatch
-                    ? 'border-red-500 focus:border-red-500 bg-red-50/20'
-                    : 'border-[#e2e8f0] focus:border-[#2952cc]',
-                ]"
+                class="w-full h-[48px] pl-3.5 pr-10 bg-white border border-[#cbd5e1] rounded-[8px] text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] transition"
+                :class="{ 'border-rose-500 focus:border-rose-500 focus:ring-rose-500': passwordMismatch }"
               />
               <button
                 type="button"
-                tabindex="-1"
-                class="absolute right-[14px] top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] cursor-pointer"
                 @click="showConfirmPassword = !showConfirmPassword"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-[#94a3b8] hover:text-[#64748b] transition p-1"
               >
-                <EyeOff v-if="showConfirmPassword" class="size-[20px]" />
-                <Eye v-else class="size-[20px]" />
+                <EyeOff v-if="showConfirmPassword" class="size-4" />
+                <Eye v-else class="size-4" />
               </button>
             </div>
-            <p v-if="passwordMismatch" class="text-[12px] text-red-500 mt-1 font-medium">
+            <!-- Figma 1:2616 State: Password tidak sama -->
+            <p v-if="passwordMismatch" class="text-[12px] text-rose-500 mt-1 leading-[18px]">
               Password tidak sama
             </p>
           </div>
 
-          <!-- Button Submit -->
-          <button
-            type="submit"
-            :disabled="isLoading"
-            class="w-full h-[48px] mt-2 rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer disabled:opacity-50 flex items-center justify-center hover:brightness-110 active:brightness-95"
-            :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
-          >
-            <span v-if="!isLoading">Aktifkan Akun</span>
-            <span v-else>Memproses...</span>
-          </button>
+          <!-- Submit Button -->
+          <div class="pt-2">
+            <button
+              type="submit"
+              :disabled="isLoading"
+              class="w-full h-[48px] rounded-[8px] text-white font-medium text-[14px] leading-[20px] transition cursor-pointer flex items-center justify-center shadow-xs hover:brightness-110 active:brightness-95 disabled:opacity-50"
+              :style="{ backgroundColor: preferencesStore.warna.secondary || '#2952cc' }"
+            >
+              <span v-if="isLoading" class="flex items-center gap-2">
+                <svg class="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none" />
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                </svg>
+                Mengaktifkan...
+              </span>
+              <span v-else>Aktifkan Akun</span>
+            </button>
+          </div>
         </form>
       </div>
 
       <!-- ================= 2. SUCCESS STATE (Figma 1:2628) ================= -->
       <div v-else-if="flowState === 'success'" class="text-center py-4 space-y-4">
-        <!-- Success Icon -->
+        <!-- Success Check Icon Bubble -->
         <div class="size-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto border border-emerald-200">
           <Check class="size-8 stroke-[2.5]" />
         </div>
@@ -228,15 +230,15 @@ function handleContactAdmin() {
         <div>
           <h2 class="text-[20px] font-bold text-[#0f172a] tracking-tight">Akun Berhasil Diaktifkan!</h2>
           <p class="text-[14px] text-[#475569] mt-2 leading-relaxed max-w-xs mx-auto">
-            Akun Anda sudah aktif dan tersimpan di database. Silakan masuk untuk mulai menggunakan layanan Jogja Center.
+            Selamat, akun Anda telah aktif dan siap digunakan. Silakan masuk untuk mulai mengakses JogjaCenter.
           </p>
         </div>
 
         <button
           type="button"
           @click="handleGoToLogin"
-          class="w-full h-[48px] mt-4 rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center hover:brightness-110 active:brightness-95"
-          :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
+          class="w-full h-[48px] rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center hover:brightness-110 active:brightness-95 mt-4"
+          :style="{ backgroundColor: preferencesStore.warna.secondary || '#2952cc' }"
         >
           Masuk ke Akun
         </button>
@@ -252,23 +254,16 @@ function handleContactAdmin() {
         <div>
           <h2 class="text-[20px] font-bold text-[#0f172a] tracking-tight">Tautan Kedaluwarsa / Tidak Valid</h2>
           <p class="text-[14px] text-[#475569] mt-2 leading-relaxed max-w-xs mx-auto">
-            Tautan aktivasi akun sudah tidak berlaku atau sudah pernah digunakan. Hubungi admin untuk mendapatkan tautan baru.
+            Tautan aktivasi akun sudah tidak berlaku atau sudah pernah digunakan.
           </p>
         </div>
 
         <div class="space-y-2 mt-4">
           <button
             type="button"
-            @click="handleContactAdmin"
-            class="w-full h-[48px] rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center hover:brightness-110 active:brightness-95"
-            :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
-          >
-            Hubungi Admin
-          </button>
-          <button
-            type="button"
             @click="handleGoToLogin"
-            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] text-[14px] font-medium text-[#475569] hover:bg-slate-50 transition cursor-pointer flex items-center justify-center"
+            class="w-full h-[48px] rounded-[8px] text-[14px] font-medium text-white transition shadow-xs cursor-pointer flex items-center justify-center hover:brightness-110 active:brightness-95"
+            :style="{ backgroundColor: preferencesStore.warna.secondary || '#2952cc' }"
           >
             Kembali ke Halaman Masuk
           </button>

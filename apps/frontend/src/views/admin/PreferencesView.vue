@@ -56,16 +56,16 @@ const identitasForm = ref({ ...initialIdentitas })
 
 // 2. Warna Form
 const initialWarna = {
-  primary: '#2952CC',
-  secondary: '#0F2260',
-  textColor: '#000000',
+  primary: '#0F2260',
+  secondary: '#2952CC',
+  textColor: '#0f172a',
   bgColor: '#F8FAFC',
 }
 const warnaForm = ref({ ...initialWarna })
 
 const suggestedPalettes = [
-  { name: 'Biru Utama', hex: '#2952CC' },
   { name: 'Navy Jogja', hex: '#0F2260' },
+  { name: 'Biru Utama', hex: '#2952CC' },
   { name: 'Gold Keraton', hex: '#C9971C' },
   { name: 'Hijau Layanan', hex: '#16815D' },
   { name: 'Merah Aksen', hex: '#D33027' },
@@ -861,11 +861,11 @@ async function handleSave() {
                 @input="markDirty"
                 type="text"
                 maxlength="7"
-                placeholder="#2952CC"
+                placeholder="#0F2260"
                 class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
               />
             </div>
-            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan untuk tombol dan tautan utama.</span>
+            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan pada header/navbar dan identitas utama.</span>
           </div>
 
           <!-- Sekunder -->
@@ -882,11 +882,11 @@ async function handleSave() {
                 @input="markDirty"
                 type="text"
                 maxlength="7"
-                placeholder="#0F2260"
+                placeholder="#2952CC"
                 class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
               />
             </div>
-            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan pada navbar dan elemen pendukung.</span>
+            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan untuk tombol aksi, tautan, dan elemen aksen.</span>
           </div>
 
           <!-- Warna Teks -->
@@ -903,7 +903,7 @@ async function handleSave() {
                 @input="markDirty"
                 type="text"
                 maxlength="7"
-                placeholder="#000000"
+                placeholder="#0f172a"
                 class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
               />
             </div>
@@ -977,7 +977,7 @@ async function handleSave() {
         >
           <div
             class="px-3 py-2 rounded-lg text-white flex items-center justify-between text-xs"
-            :style="{ backgroundColor: warnaForm.secondary }"
+            :style="{ backgroundColor: warnaForm.primary }"
           >
             <span class="font-bold">{{ identitasForm.appName || 'Jogja Center' }}</span>
             <span class="text-[10px] opacity-80">Dashboard publik</span>
@@ -1009,7 +1009,7 @@ async function handleSave() {
               <button
                 type="button"
                 class="px-3 py-1.5 rounded-md text-white text-xs font-semibold shadow-xs"
-                :style="{ backgroundColor: warnaForm.primary }"
+                :style="{ backgroundColor: warnaForm.secondary }"
               >
                 Aksi utama
               </button>

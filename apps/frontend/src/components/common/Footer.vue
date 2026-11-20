@@ -8,7 +8,7 @@ const preferencesStore = usePreferencesStore()
 <template>
   <footer
     class="text-white flex flex-col items-start w-full mt-auto transition-colors"
-    :style="{ backgroundColor: preferencesStore.warna.secondary || '#0f2260' }"
+    :style="{ backgroundColor: preferencesStore.warna.primary || '#0f2260' }"
   >
     <!-- Footer Content (Figma: h-[228px] px-[80px] pt-[40px] pb-[32px]) -->
     <div class="flex flex-col md:flex-row justify-between items-start px-6 lg:px-[80px] pt-[40px] pb-[32px] w-full gap-8">

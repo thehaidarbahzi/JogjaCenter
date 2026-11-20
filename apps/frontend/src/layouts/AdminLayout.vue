@@ -120,13 +120,13 @@ async function handleLogout() {
 
 <template>
   <div
-    class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans"
+    class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans transition-colors"
     :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
   >
     <!-- Topbar -->
     <header
       class="h-[64px] text-white flex items-center justify-between px-[32px] sticky top-0 z-40 select-none border-b border-black/10 transition-colors"
-      :style="{ backgroundColor: preferencesStore.warna.secondary || '#0f2260' }"
+      :style="{ backgroundColor: preferencesStore.warna.primary || '#0f2260' }"
     >
       <!-- Left: Logo & Brand -->
       <div
@@ -216,7 +216,7 @@ async function handleLogout() {
           type="button"
           @click="router.push('/login')"
           class="rounded-[8px] px-[20px] py-[8px] text-[14px] font-medium text-white transition cursor-pointer shadow-xs hover:brightness-110 active:brightness-95"
-          :style="{ backgroundColor: preferencesStore.warna.primary || '#2952cc' }"
+          :style="{ backgroundColor: preferencesStore.warna.secondary || '#2952cc' }"
         >
           Login
         </button>
@@ -226,13 +226,16 @@ async function handleLogout() {
     <!-- Main Workspace Area -->
     <div class="flex-1 flex overflow-hidden">
       <!-- Admin Sidebar -->
-      <aside class="w-[240px] bg-white border-r border-[#e2e8f0] flex flex-col shrink-0 p-[12px] gap-[4px] select-none">
+      <aside
+        class="w-[240px] border-r border-[#e2e8f0] flex flex-col shrink-0 p-[12px] gap-[4px] select-none transition-colors"
+        :style="{ backgroundColor: preferencesStore.warna.bgColor || '#ffffff' }"
+      >
         <!-- Back Section -->
         <div v-if="isDetailPage" class="flex flex-col gap-[8px] items-start w-full mb-[4px]">
           <button
             type="button"
             @click="handleBack"
-            class="flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] bg-white hover:bg-[#f1f5f9] text-[#475569] transition cursor-pointer relative overflow-hidden"
+            class="flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] hover:bg-slate-200/50 text-[#475569] transition cursor-pointer relative overflow-hidden"
           >
             <div class="w-[3px] h-[24px] rounded-[2px] bg-[#c9971c] shrink-0 opacity-0" />
             <ArrowLeft class="size-[20px] shrink-0 text-[#475569]" />
@@ -250,7 +253,7 @@ async function handleLogout() {
             :class="[
               isCurrentRoute(item.path)
                 ? 'bg-[#fbf3dc] text-[#7a5600]'
-                : 'bg-white hover:bg-[#f1f5f9] text-[#475569]',
+                : 'hover:bg-slate-200/50 text-[#475569]',
               'flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] transition cursor-pointer relative overflow-hidden'
             ]"
           >
@@ -289,7 +292,7 @@ async function handleLogout() {
             :class="[
               isCurrentRoute(item.path)
                 ? 'bg-[#fbf3dc] text-[#7a5600]'
-                : 'bg-white hover:bg-[#f1f5f9] text-[#475569]',
+                : 'hover:bg-slate-200/50 text-[#475569]',
               'flex items-center gap-[10px] h-[40px] pr-[12px] rounded-[8px] w-full text-[14px] font-medium leading-[20px] transition cursor-pointer relative overflow-hidden'
             ]"
           >
@@ -309,7 +312,7 @@ async function handleLogout() {
 
       <!-- Content View Container -->
       <main
-        class="flex-1 overflow-y-auto p-[24px] sm:p-[32px] bg-[#f8fafc]"
+        class="flex-1 overflow-y-auto p-[24px] sm:p-[32px] transition-colors"
         :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
       >
         <router-view />
