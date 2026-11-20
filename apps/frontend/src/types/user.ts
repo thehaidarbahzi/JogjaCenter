@@ -4,6 +4,7 @@ export interface AdminUserItem {
     id: number
     initials: string
     name: string
+    username?: string
     email: string
     role: string
     unitKerja: string
@@ -23,7 +24,7 @@ export interface InviteUserPayload {
 export interface EditUserPayload {
     name?: string
     fullname?: string
-    username?: string
+    username?: string | null
     email?: string
     role?: string
     role_id?: number | string

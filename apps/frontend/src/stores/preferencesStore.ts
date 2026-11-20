@@ -33,12 +33,12 @@ export interface BannerSettings {
 export interface FooterSettings {
   title: string
   description: string
-  instagram: string
-  youtube: string
   address: string
   phone: string
   email: string
   copyright: string
+  instagram?: string
+  youtube?: string
 }
 
 export interface MetadataSettings {
@@ -100,13 +100,12 @@ export const usePreferencesStore = defineStore('preferences', () => {
   const footer = ref<FooterSettings>({
     title: 'Jogja Center',
     description:
-      'Mendukung layanan publik yang transparan, responsif, dan berbasis data untuk masyarakat Daerah Istimewa Yogyakarta.',
-    instagram: 'instagram.com/humas_jogja',
-    youtube: 'youtube.com/@PemdaDIY',
-    address: 'Kompleks Kepatihan, Danurejan, Kota Yogyakarta, DIY 55213',
+      'Portal data terpadu untuk mendukung transparansi dan layanan publik Daerah Istimewa Yogyakarta.',
+    address:
+      'Kompleks Kepatihan, Danurejan, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55213',
     phone: '(0274) 562811',
     email: 'jogjacenter@jogjaprov.go.id',
-    copyright: '© 2026 Jogja Center',
+    copyright: '© 2026 Pemerintah Daerah Daerah Istimewa Yogyakarta',
   })
 
   const metadata = ref<MetadataSettings>({

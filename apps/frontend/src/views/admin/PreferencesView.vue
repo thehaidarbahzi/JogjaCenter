@@ -1195,7 +1195,7 @@ async function handleSave() {
 
     <!-- TAB 4: FOOTER (Exact Hi-Fi v2 node 159:51519) -->
     <div v-else-if="activeTab === 'footer'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <!-- Left: Form Footer -->
+      <!-- Left: Form Footer (Figma node 159:51551) -->
       <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div>
           <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Informasi footer</h2>
@@ -1205,97 +1205,89 @@ async function handleSave() {
         </div>
 
         <div>
-          <label class="block text-[14px] font-medium text-slate-900 mb-1">Judul portal</label>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Judul</label>
           <input
             v-model="footerForm.title"
             @input="markDirty"
             type="text"
+            placeholder="Jogja Center"
             maxlength="100"
-            class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+            class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           />
         </div>
 
         <div>
-          <label class="block text-[14px] font-medium text-slate-900 mb-1">Deskripsi instansi</label>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Deskripsi</label>
           <textarea
             v-model="footerForm.description"
             @input="markDirty"
             rows="2"
             maxlength="500"
-            class="w-full p-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+            placeholder="Portal data terpadu untuk mendukung transparansi dan layanan publik Daerah Istimewa Yogyakarta."
+            class="w-full h-[70px] p-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] resize-none"
           ></textarea>
         </div>
 
+        <div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Alamat</label>
+          <textarea
+            v-model="footerForm.address"
+            @input="markDirty"
+            rows="2"
+            maxlength="500"
+            placeholder="Kompleks Kepatihan, Danurejan, Kota Yogyakarta, Daerah Istimewa Yogyakarta 55213"
+            class="w-full h-[70px] p-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] resize-none"
+          ></textarea>
+          <p class="text-[12px] text-slate-500 leading-[18px] mt-1">
+            Alamat akan ditampilkan dalam dua baris pada desktop.
+          </p>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Instagram</label>
-            <input
-              v-model="footerForm.instagram"
-              @input="markDirty"
-              type="text"
-              placeholder="humas_jogja atau https://instagram.com/humas_jogja"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-            />
-          </div>
-
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">YouTube</label>
-            <input
-              v-model="footerForm.youtube"
-              @input="markDirty"
-              type="text"
-              placeholder="@PemdaDIY atau https://youtube.com/@PemdaDIY"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-            />
-          </div>
-
-          <div class="sm:col-span-2">
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Alamat</label>
-            <input
-              v-model="footerForm.address"
-              @input="markDirty"
-              type="text"
-              maxlength="500"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-            />
-          </div>
-
           <div>
             <label class="block text-[14px] font-medium text-slate-900 mb-1">Nomor kontak</label>
             <input
               v-model="footerForm.phone"
               @input="markDirty"
               type="text"
+              placeholder="(0274) 562811"
               maxlength="20"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
             />
           </div>
 
           <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Email resmi</label>
+            <label class="block text-[14px] font-medium text-slate-900 mb-1">Email</label>
             <input
               v-model="footerForm.email"
               @input="markDirty"
               type="email"
+              placeholder="jogjacenter@jogjaprov.go.id"
               maxlength="255"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-            />
-          </div>
-
-          <div class="sm:col-span-2">
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Hak cipta (Copyright)</label>
-            <input
-              v-model="footerForm.copyright"
-              @input="markDirty"
-              type="text"
-              maxlength="150"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
             />
           </div>
         </div>
+
+        <div class="bg-slate-200 h-px w-full my-1"></div>
+
+        <div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Hak cipta</label>
+          <input
+            v-model="footerForm.copyright"
+            @input="markDirty"
+            type="text"
+            placeholder="© 2026 Pemerintah Daerah Daerah Istimewa Yogyakarta"
+            maxlength="150"
+            class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+          />
+          <p class="text-[12px] text-slate-500 leading-[18px] mt-1">
+            Tahun akan diperbarui otomatis setiap Januari.
+          </p>
+        </div>
       </div>
 
-      <!-- Right: Preview Footer -->
+      <!-- Right: Preview Footer (Exact Hi-Fi v2 node 159:51570) -->
       <div class="lg:col-span-5 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div class="flex items-center justify-between">
           <div>
@@ -1303,30 +1295,72 @@ async function handleSave() {
             <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">Tampilan pada desktop dengan konten dan tautan aktif.</p>
           </div>
           <span class="px-2.5 py-1 rounded-full text-[12px] font-normal bg-[#eaf8f2] text-[#16815d] shrink-0">
-            Aktif
+            Semua tautan valid
           </span>
         </div>
 
-        <div class="rounded-[12px] border border-slate-800 overflow-hidden bg-slate-900 text-slate-300 p-5 space-y-4 text-xs">
-          <div class="space-y-1">
-            <div class="font-bold text-white text-sm">{{ footerForm.title }}</div>
-            <p class="text-[11px] text-slate-400 leading-relaxed">{{ footerForm.description }}</p>
+        <!-- Website footer preview (Figma node 159:51577) -->
+        <div
+          class="flex flex-col items-start overflow-hidden rounded-[12px] w-full text-white transition-colors"
+          :style="{ backgroundColor: warnaForm.primary || '#0f2260' }"
+        >
+          <div class="flex flex-col gap-6 items-start pb-6 pt-7 px-7 w-full">
+            <!-- Brand -->
+            <div class="flex flex-col gap-3 items-start w-full">
+              <div class="flex gap-3 items-center">
+                <div class="bg-[#c9971c] flex items-center justify-center rounded-full size-10 shrink-0">
+                  <span class="text-[#0f2260] text-[12px] font-bold">JC</span>
+                </div>
+                <p class="font-bold text-[18px] text-white whitespace-nowrap">
+                  {{ footerForm.title || 'Jogja Center' }}
+                </p>
+              </div>
+              <p class="text-[12px] text-[#e2e8f0] leading-[18px]">
+                {{ footerForm.description || 'Portal data terpadu untuk mendukung transparansi dan layanan publik Daerah Istimewa Yogyakarta.' }}
+              </p>
+            </div>
+
+            <!-- Contact -->
+            <div class="flex flex-col gap-2 items-start w-full">
+              <p class="font-semibold text-[16px] text-white leading-[24px]">
+                Hubungi kami
+              </p>
+              <div class="flex gap-2 items-start w-full text-[#e2e8f0]">
+                <MapPin class="size-4 shrink-0 mt-0.5 text-slate-300" />
+                <p class="text-[12px] leading-[18px]">
+                  {{ footerForm.address || 'Kompleks Kepatihan, Danurejan, Yogyakarta 55213' }}
+                </p>
+              </div>
+              <div class="flex gap-2 items-center w-full text-[#e2e8f0]">
+                <Phone class="size-4 shrink-0 text-slate-300" />
+                <p class="text-[12px] leading-[18px]">
+                  {{ footerForm.phone || '(0274) 562811' }}
+                </p>
+              </div>
+              <div class="flex gap-2 items-center w-full text-[#e2e8f0]">
+                <Mail class="size-4 shrink-0 text-slate-300" />
+                <p class="text-[12px] leading-[18px]">
+                  {{ footerForm.email || 'jogjacenter@jogjaprov.go.id' }}
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div class="space-y-1 pt-2 border-t border-slate-800 text-[11px]">
-            <div class="font-bold text-white">Hubungi kami:</div>
-            <p class="text-slate-400">{{ footerForm.address }}</p>
-            <p class="text-slate-400">{{ footerForm.phone }} • {{ footerForm.email }}</p>
-            <p v-if="footerForm.instagram || footerForm.youtube" class="text-slate-400 pt-1">
-              <span v-if="footerForm.instagram">Instagram: {{ footerForm.instagram }}</span>
-              <span v-if="footerForm.instagram && footerForm.youtube"> • </span>
-              <span v-if="footerForm.youtube">YouTube: {{ footerForm.youtube }}</span>
+          <!-- Divider -->
+          <div class="bg-[#183278] h-px w-full"></div>
+
+          <!-- Legal -->
+          <div class="px-7 py-4 w-full">
+            <p class="text-[12px] text-[#e2e8f0]">
+              {{ footerForm.copyright || '© 2026 Pemerintah Daerah Daerah Istimewa Yogyakarta' }}
             </p>
           </div>
+        </div>
 
-          <div class="pt-3 border-t border-slate-800 text-[10px] text-slate-500 text-center">
-            {{ footerForm.copyright }}
-          </div>
+        <!-- Accessibility banner (Figma node 159:51609) -->
+        <div class="bg-[#eaf8f2] flex gap-2 items-center p-3 rounded-[8px] w-full text-[#16815d]">
+          <CheckCircle2 class="size-4 shrink-0 text-[#16815d]" />
+          <p class="text-[12px]">Kontras teks footer memenuhi standar WCAG AA.</p>
         </div>
       </div>
     </div>

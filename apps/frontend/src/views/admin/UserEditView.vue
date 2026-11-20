@@ -10,10 +10,10 @@ const route = useRoute()
 const userId = route.params.id as string
 
 const form = ref({
-  name: 'Ayu Prameswari',
+  name: '',
   username: '',
-  email: 'ayu.prameswari@jogjakota.go.id',
-  role: 'Superadmin',
+  email: '',
+  role: 'User',
   statusInvite: 'Aktif',
 })
 
@@ -24,21 +24,35 @@ const successMessage = ref('')
 onMounted(async () => {
   if (userId) {
     try {
-      const users = await userService.getUsers()
-      const found = users.find((u) => String(u.id) === String(userId))
-      if (found) {
-        form.value.name = found.name
-        form.value.username = (found as any).username || found.name.toLowerCase().replace(/\s+/g, '.')
-        form.value.email = found.email
-        form.value.role = found.role.toLowerCase().includes('super')
+      let user: any = null
+      try {
+        user = await userService.getUserById(userId)
+      } catch {
+        const users = await userService.getUsers()
+        user = users.find((u) => String(u.id) === String(userId))
+      }
+
+      if (user) {
+        form.value.name = user.fullname || user.name || ''
+        form.value.username = user.username || ''
+        form.value.email = user.email || ''
+
+        const rolesArr = user.roles || []
+        const roleStr = (
+          Array.isArray(rolesArr) && rolesArr.length > 0
+            ? (typeof rolesArr[0] === 'string' ? rolesArr[0] : rolesArr[0].name)
+            : (user.role || '')
+        ).toLowerCase()
+
+        form.value.role = roleStr.includes('super')
           ? 'Superadmin'
-          : found.role.toLowerCase().includes('admin')
+          : roleStr.includes('admin')
             ? 'Admin'
             : 'User'
-        form.value.statusInvite = found.status
+        form.value.statusInvite = user.status || 'Aktif'
       }
-    } catch {
-      // fallback to default
+    } catch (e) {
+      console.warn('Gagal memuat data pengguna:', e)
     }
   }
 })
@@ -56,7 +70,7 @@ async function handleSave() {
   try {
     await userService.updateUser(userId, {
       fullname: form.value.name.trim(),
-      username: form.value.username ? form.value.username.trim() : undefined,
+      username: form.value.username?.trim() ? form.value.username.trim() : null,
       email: form.value.email.trim(),
       role: form.value.role,
     })
@@ -81,7 +95,7 @@ async function handleSave() {
       <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
         <router-link to="/admin/users" class="text-[#2952cc] hover:underline">User Admin</router-link>
         <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b]">{{ form.name }}</span>
+        <span class="text-[#64748b]">{{ form.name || 'Edit User' }}</span>
       </nav>
       <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
         Edit User Admin
@@ -143,7 +157,7 @@ async function handleSave() {
               type="text"
               required
               maxlength="100"
-              placeholder="Ayu Prameswari"
+              placeholder="Masukkan nama lengkap"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
           </div>
@@ -156,9 +170,8 @@ async function handleSave() {
             <input
               v-model="form.username"
               type="text"
-              minlength="5"
               maxlength="30"
-              placeholder="Masukkan username"
+              placeholder="Masukkan username (opsional)"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
           </div>
@@ -176,7 +189,7 @@ async function handleSave() {
               type="email"
               required
               maxlength="255"
-              placeholder="ayu.prameswari@jogjakota.go.id"
+              placeholder="contoh@jogjakota.go.id"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
           </div>

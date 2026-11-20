@@ -11,3 +11,26 @@ body {
   color: var(--color-text);
   background-color: var(--color-bg);
 }
+
+/* Primary headings and content text mapped to --color-text */
+h1:not([class*="text-white"]),
+h2:not([class*="text-white"]),
+h3:not([class*="text-white"]),
+h4:not([class*="text-white"]),
+.text-slate-900:not([class*="text-white"]),
+.text-slate-800:not([class*="text-white"]),
+.text-slate-700:not([class*="text-white"]),
+.text-\[\#0f172a\]:not([class*="text-white"]),
+.text-\[\#090d11\]:not([class*="text-white"]),
+.text-\[\#1e262c\]:not([class*="text-white"]) {
+  color: var(--color-text) !important;
+}
+
+/* Secondary / muted text follows --color-text with 75% contrast */
+.text-slate-600:not([class*="text-white"]),
+.text-slate-500:not([class*="text-white"]),
+.text-\[\#475569\]:not([class*="text-white"]),
+.text-\[\#64748b\]:not([class*="text-white"]),
+.text-\[\#242d34\]:not([class*="text-white"]) {
+  color: color-mix(in srgb, var(--color-text) 75%, transparent) !important;
+}

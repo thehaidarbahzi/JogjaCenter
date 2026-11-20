@@ -264,6 +264,29 @@ class PreferenceController extends Controller
     {
         $key = (string) $request->input("key", "upload");
 
+        // 1. Direct base64 upload support (avoids PHP multipart temp file errors on Windows/Herd)
+        $base64Input = $request->input("base64") ?? $request->input("file_base64");
+        if ($base64Input && is_string($base64Input)) {
+            try {
+                Storage::disk("public")->makeDirectory("preferences");
+                if (preg_match('/^data:image\/([a-zA-Z0-9\+\-\.]+);base64,(.+)$/s', $base64Input, $matches)) {
+                    $url = $this->saveBase64ToStorage($matches[1], $matches[2], $key);
+                    $path = Str::replaceFirst('/storage/', '', $url);
+
+                    return response()->json([
+                        "message" => "Image uploaded successfully.",
+                        "path" => $path,
+                        "url" => $url,
+                    ], Response::HTTP_OK);
+                }
+            } catch (\Throwable $e) {
+                return response()->json([
+                    "message" => "Failed to upload image: " . $e->getMessage(),
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        // 2. Standard multipart upload
         $request->validate([
             "file" => ["required", "file", "max:10240"],
             "key" => ["sometimes", "string"],
@@ -419,7 +442,7 @@ class PreferenceController extends Controller
 
         $name = (Str::slug($key) ?: 'image') . '-' . Str::lower(Str::random(12));
 
-        if ($this->shouldConvertToWebp($key) && $extension !== 'ico' && $extension !== 'svg') {
+        if ($this->shouldConvertToWebp($key, $extension, $mimeSubtype) && $extension !== 'ico' && $extension !== 'svg') {
             $webp = $this->convertBytesToWebp($binary);
             if ($webp !== null) {
                 $path = "preferences/{$name}.webp";
@@ -548,10 +571,19 @@ class PreferenceController extends Controller
         return ["mimes:png,jpg,jpeg,webp,svg,ico", "max:10240"];
     }
 
-    private function shouldConvertToWebp(string $key): bool
+    private function shouldConvertToWebp(string $key, ?string $extension = null, ?string $mime = null): bool
     {
         $k = strtolower($key);
-        return !str_contains($k, "favicon") && !str_contains($k, "svg");
+        if (str_contains($k, "favicon") || str_contains($k, "svg")) {
+            return false;
+        }
+        if ($extension !== null && in_array(strtolower($extension), ['svg', 'ico'], true)) {
+            return false;
+        }
+        if ($mime !== null && (str_contains(strtolower($mime), 'svg') || str_contains(strtolower($mime), 'icon'))) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -597,8 +629,10 @@ class PreferenceController extends Controller
             "-" .
             Str::lower(Str::random(12));
 
-        if (!$this->shouldConvertToWebp($key)) {
-            $extension = $file->getClientOriginalExtension() ?: ($file->extension() ?: "bin");
+        $extension = $file->getClientOriginalExtension() ?: ($file->extension() ?: "bin");
+        $mime = $file->getMimeType() ?: '';
+
+        if (!$this->shouldConvertToWebp($key, $extension, $mime)) {
             $path = "preferences/{$name}.{$extension}";
 
             $disk->put($path, $file->getContent());

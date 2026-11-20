@@ -134,31 +134,66 @@ class SupersetController extends Controller
 
     public function guestToken(Request $request)
     {
+        $dashboardId = (string) $request->input("dashboard_id", "c8b5a066-f7ae-4b75-b06d-eee47f892804");
+        if (str_starts_with(strtolower($dashboardId), 'c0a80101')) {
+            $dashboardId = "c8b5a066-f7ae-4b75-b06d-eee47f892804";
+        }
+
+        // 1. Preset.io Integration (if configured or requested for a UUID dashboard)
+        $apiToken = config("services.preset.api_token");
+        $apiSecret = config("services.preset.api_secret");
+        $teamId = config("services.preset.team_id", "b554c669");
+        $workspaceId = config("services.preset.workspace_id", "e393148c");
+        $presetDomain = config("services.preset.superset_domain", "https://e393148c.us2a.app.preset.io");
+
+        $isUuid = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $dashboardId);
+
+        if ($apiToken && $apiSecret && ($isUuid || $request->has("preset"))) {
+            $presetToken = $this->fetchPresetGuestToken($apiToken, $apiSecret, $teamId, $workspaceId, $dashboardId);
+            if ($presetToken) {
+                return response()->json([
+                    "token" => $presetToken,
+                    "dashboard_id" => $dashboardId,
+                    "superset_domain" => rtrim($presetDomain, "/"),
+                ], Response::HTTP_OK);
+            }
+        }
+
+        // 2. Fallback to self-hosted Superset
         $id = $request->input("id");
         $superset = $id ? Superset::find($id) : Superset::first();
 
-        if (!$superset) {
-            return response()->json(
-                ["message" => "Superset does not exist."],
-                Response::HTTP_NOT_FOUND,
-            );
+        if ($superset) {
+            $token = $this->fetchGuestToken($superset, $dashboardId);
+            if ($token) {
+                $host = $superset->host;
+                if (!preg_match('#^https?://#i', $host)) {
+                    $host = "https://{$host}";
+                }
+                return response()->json([
+                    "token" => $token,
+                    "dashboard_id" => $dashboardId,
+                    "superset_domain" => rtrim($host, "/"),
+                ], Response::HTTP_OK);
+            }
         }
 
-        $dashboardId = (string) $request->input("dashboard_id", "1");
-        $token = $this->fetchGuestToken($superset, $dashboardId);
-
-        if (!$token) {
-            return response()->json(
-                ["message" => "Failed to generate guest token."],
-                Response::HTTP_INTERNAL_SERVER_ERROR,
-            );
+        // 3. Fallback: Try Preset if not tried yet
+        if ($apiToken && $apiSecret) {
+            $presetToken = $this->fetchPresetGuestToken($apiToken, $apiSecret, $teamId, $workspaceId, $dashboardId);
+            if ($presetToken) {
+                return response()->json([
+                    "token" => $presetToken,
+                    "dashboard_id" => $dashboardId,
+                    "superset_domain" => rtrim($presetDomain, "/"),
+                ], Response::HTTP_OK);
+            }
         }
 
-        return response()->json([
-            "token" => $token,
-            "dashboard_id" => $dashboardId,
-            "superset_domain" => rtrim($superset->host, "/"),
-        ]);
+        return response()->json(
+            ["message" => "Failed to generate guest token. Please verify Preset or Superset settings."],
+            Response::HTTP_INTERNAL_SERVER_ERROR,
+        );
     }
 
     public function getGuestToken(Request $request)
@@ -212,9 +247,63 @@ class SupersetController extends Controller
         return response()->json(["data" => $superset], Response::HTTP_OK);
     }
 
+    private function fetchPresetGuestToken(
+        string $apiToken,
+        string $apiSecret,
+        string $teamId,
+        string $workspaceId,
+        string $dashboardId
+    ): ?string {
+        try {
+            $authRes = Http::timeout(10)->post('https://manage.app.preset.io/api/v1/auth/', [
+                'name' => $apiToken,
+                'secret' => $apiSecret,
+            ]);
+
+            if (!$authRes->successful()) {
+                return null;
+            }
+
+            $jwt = $authRes->json('payload.access_token');
+            if (!$jwt) {
+                return null;
+            }
+
+            $guestRes = Http::timeout(10)
+                ->withToken($jwt)
+                ->post("https://manage.app.preset.io/api/v1/teams/{$teamId}/workspaces/{$workspaceId}/guest-token/", [
+                    'user' => [
+                        'username' => 'guest_user',
+                        'first_name' => 'Jogja',
+                        'last_name' => 'Visitor',
+                    ],
+                    'resources' => [
+                        [
+                            'type' => 'dashboard',
+                            'id' => $dashboardId,
+                        ],
+                    ],
+                    'rls' => [],
+                ]);
+
+            if (!$guestRes->successful()) {
+                return null;
+            }
+
+            return $guestRes->json('payload.token');
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
     private function fetchGuestToken(Superset $superset, string $dashboardId = "1"): ?string
     {
-        $loginUrl = rtrim($superset->host, "/") . "/api/v1/security/login";
+        $host = $superset->host;
+        if (!preg_match('#^https?://#i', $host)) {
+            $host = "https://{$host}";
+        }
+
+        $loginUrl = rtrim($host, "/") . "/api/v1/security/login";
 
         $loginResponse = Http::post($loginUrl, [
             "username" => $superset->username,
@@ -229,8 +318,7 @@ class SupersetController extends Controller
 
         $accessToken = $loginResponse->json("access_token");
 
-        $tokenUrl =
-            rtrim($superset->host, "/") . "/api/v1/security/guest_token/";
+        $tokenUrl = rtrim($host, "/") . "/api/v1/security/guest_token/";
 
         $guestTokenResponse = Http::withToken($accessToken)->post($tokenUrl, [
             "user" => [

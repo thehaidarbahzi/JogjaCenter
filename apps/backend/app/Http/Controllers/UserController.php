@@ -69,24 +69,26 @@ class UserController extends Controller
 
         $validated = $request->validate([
             "fullname" => ["nullable", "string", "max:100"],
-            "username" => ["nullable", "string", "min:5", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
+            "name" => ["nullable", "string", "max:100"],
+            "username" => ["nullable", "string", "min:3", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
             "email" => ["nullable", "email", "max:255", Rule::unique("users", "email")->ignore($id)->withoutTrashed()],
             "role_id" => ["nullable"],
+            "role" => ["nullable"],
         ]);
 
-        if (isset($validated["fullname"])) {
-            $user->fullname = $validated["fullname"];
+        if (array_key_exists("fullname", $validated) || array_key_exists("name", $validated)) {
+            $user->fullname = $validated["fullname"] ?? ($validated["name"] ?? null);
         }
-        if (isset($validated["username"])) {
-            $user->username = $validated["username"];
+        if (array_key_exists("username", $validated)) {
+            $user->username = !empty($validated["username"]) ? $validated["username"] : null;
         }
-        if (isset($validated["email"])) {
+        if (array_key_exists("email", $validated) && !empty($validated["email"])) {
             $user->email = $validated["email"];
         }
         $user->save();
 
-        if (isset($validated["role_id"])) {
-            $roleInput = $validated["role_id"];
+        $roleInput = $validated["role_id"] ?? ($validated["role"] ?? $request->input("role"));
+        if ($roleInput !== null) {
             if (is_numeric($roleInput)) {
                 $role = Role::find((int) $roleInput);
             } else {

@@ -40,7 +40,7 @@ onMounted(async () => {
         id: item.id,
         idLabel: String(item.id),
         name: item.name,
-        username: item.name ? item.name.toLowerCase().replace(/\s+/g, '.') : '—',
+        username: item.username || '—',
         email: item.email,
         role: item.role === 'Superadmin' ? 'Super Admin' : item.role,
         statusInvite: 'Aktif',

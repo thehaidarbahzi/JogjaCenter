@@ -6,6 +6,7 @@ const defaultMockUsers: AdminUserItem[] = [
         id: 1,
         initials: 'AP',
         name: 'Ayu Prameswari',
+        username: 'ayu.prameswari',
         email: 'ayu.prameswari@jogjakota.go.id',
         role: 'Superadmin',
         unitKerja: 'Dinas Kominfo',
@@ -16,6 +17,7 @@ const defaultMockUsers: AdminUserItem[] = [
         id: 2,
         initials: 'BS',
         name: 'Bima Saputra',
+        username: 'bima.saputra',
         email: 'bima.saputra@jogjakota.go.id',
         role: 'Admin',
         unitKerja: 'Bappeda',
@@ -26,6 +28,7 @@ const defaultMockUsers: AdminUserItem[] = [
         id: 3,
         initials: 'CN',
         name: 'Citra Ningrum',
+        username: 'citra.ningrum',
         email: 'citra.ningrum@jogjakota.go.id',
         role: 'User',
         unitKerja: 'Dinas Kesehatan',
@@ -36,6 +39,7 @@ const defaultMockUsers: AdminUserItem[] = [
         id: 4,
         initials: 'DP',
         name: 'Dimas Prabowo',
+        username: 'dimas.prabowo',
         email: 'dimas.prabowo@jogjakota.go.id',
         role: 'Admin',
         unitKerja: 'Dinas Pariwisata',
@@ -46,6 +50,7 @@ const defaultMockUsers: AdminUserItem[] = [
         id: 5,
         initials: 'EL',
         name: 'Eka Lestari',
+        username: 'eka.lestari',
         email: 'eka.lestari@jogjakota.go.id',
         role: 'User',
         unitKerja: 'Sekretariat Daerah',
@@ -74,6 +79,7 @@ export const userService = {
                         id: u.id,
                         initials: initials || 'U',
                         name: displayName,
+                        username: u.username || '',
                         email: u.email,
                         role: capitalizedRole,
                         unitKerja: 'Pemerintah Kota Yogyakarta',
@@ -92,6 +98,11 @@ export const userService = {
             console.warn('Backend user list unavailable, using default fallback:', err)
         }
         return defaultMockUsers
+    },
+
+    async getUserById(id: number | string): Promise<any> {
+        const response = await apiClient.get<any>(`/app/user/${id}`)
+        return response.data?.user || response.data?.data || response.data
     },
 
     async inviteUser(payload: InviteUserPayload): Promise<{ message?: string; invitation_id?: string; activation_url?: string }> {

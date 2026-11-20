@@ -303,7 +303,7 @@ function handleViewDetail(id: string) {
         class="bg-white border border-[#b2b6b9]/40 shadow-[0px_4px_6px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between h-[140px] p-[20px] rounded-[12px] animate-pulse"
       >
         <div class="flex gap-[12px] items-center w-full min-w-0">
-          <div class="bg-[#fbf3dc] rounded-full shrink-0 size-[40px]"></div>
+          <div class="bg-[#d6e9fd] rounded-full shrink-0 size-[40px]"></div>
           <div class="flex flex-col gap-[6px] items-start flex-1 min-w-0">
             <div class="h-[18px] bg-slate-200 rounded w-2/3"></div>
             <div class="h-[12px] bg-slate-100 rounded w-full"></div>
@@ -316,7 +316,7 @@ function handleViewDetail(id: string) {
       </div>
     </div>
 
-    <!-- Topic Grid (Figma: 3 columns, gap 24px) -->
+    <!-- Topic Grid (Figma: 3 columns, gap 24px, exact TopicCard colors from node 159:45420 / 159:53215) -->
     <div
       v-else-if="paginatedCards.length > 0"
       class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] w-full"
@@ -325,15 +325,15 @@ function handleViewDetail(id: string) {
         v-for="card in paginatedCards"
         :key="card.id"
         @click="handleViewDetail(card.id)"
-        class="bg-white border border-[#b2b6b9] shadow-[0px_4px_6px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between h-[140px] p-[20px] rounded-[12px] hover:border-[#c9971c] transition cursor-pointer group"
+        class="bg-white border border-[#b2b6b9] shadow-[0px_4px_6px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between h-[140px] p-[20px] rounded-[12px] hover:border-[#0775c5] transition cursor-pointer group"
       >
         <!-- Topic Header -->
         <div class="flex gap-[12px] items-center w-full min-w-0">
-          <div class="bg-[#fbf3dc] flex items-center justify-center rounded-full shrink-0 size-[40px]">
+          <div class="bg-[#d6e9fd] flex items-center justify-center rounded-full shrink-0 size-[40px]">
             <component
               v-if="card.icon && typeof card.icon !== 'string'"
               :is="card.icon"
-              class="size-[20px] text-[#7a5600]"
+              class="size-[20px] text-[#0775c5]"
             />
             <img
               v-else-if="typeof card.icon === 'string'"
@@ -341,7 +341,7 @@ function handleViewDetail(id: string) {
               :alt="card.title"
               class="size-[20px] object-contain"
             />
-            <TopicIconVector v-else class="size-[20px] text-[#7a5600]" />
+            <TopicIconVector v-else class="size-[20px] text-[#0775c5]" />
           </div>
           <div class="flex flex-col gap-[4px] items-start flex-1 min-w-0">
             <p class="font-semibold text-[16px] leading-[24px] text-[#090d11] truncate w-full">
@@ -373,7 +373,7 @@ function handleViewDetail(id: string) {
               </span>
             </div>
           </div>
-          <p class="font-medium text-[14px] leading-[20px] text-[#7a5600] whitespace-nowrap group-hover:underline">
+          <p class="font-medium text-[14px] leading-[20px] text-[#0775c5] whitespace-nowrap group-hover:underline">
             Lihat
           </p>
         </div>
