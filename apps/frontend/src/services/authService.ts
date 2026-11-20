@@ -36,6 +36,7 @@ export interface AcceptInvitationPayload {
     id: string
     password: string
     fullname?: string
+    username?: string
 }
 
 export const authService = {
@@ -61,12 +62,17 @@ export const authService = {
     },
 
     async validateReset(payload: ResetValidatePayload): Promise<{ token?: string; message?: string }> {
-        const response = await apiClient.post('/auth/validate-reset', payload)
+        const response = await apiClient.post('/auth/validate-reset', {
+            id: payload.id,
+            token: payload.id,
+            code: payload.code,
+        })
         return response.data
     },
 
     async resetPassword(payload: ResetUserPayload): Promise<{ message: string }> {
         const headers: Record<string, string> = {}
+        const tokenVal = payload.bearerToken || payload.id
         if (payload.bearerToken) {
             headers['Authorization'] = `Bearer ${payload.bearerToken}`
         }
@@ -74,6 +80,7 @@ export const authService = {
             '/auth/reset',
             {
                 id: payload.id,
+                token: tokenVal,
                 password: payload.password,
             },
             { headers }

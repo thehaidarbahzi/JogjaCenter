@@ -12,6 +12,7 @@ import {
 } from 'lucide-vue-next'
 import { supersetService } from '@/services/supersetService'
 import { dashboardContentService } from '@/services/dashboardContentService'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 
 const router = useRouter()
 
@@ -29,6 +30,11 @@ const connections = ref<SupersetConnectionItem[]>([])
 const searchQuery = ref('')
 const isLoading = ref(false)
 const linkedDashboardCount = ref(0)
+
+// Delete confirmation modal state
+const isDeleteModalOpen = ref(false)
+const itemToDeleteId = ref<number | null>(null)
+const isDeleting = ref(false)
 
 onMounted(async () => {
   await loadConnections()
@@ -82,14 +88,24 @@ function handleGoToEdit(id: number) {
   router.push(`/admin/superset/${id}/edit`)
 }
 
-async function handleDelete(id: number, host: string) {
-  if (confirm(`Apakah Anda yakin ingin menghapus koneksi host "${host}"?`)) {
-    try {
-      await supersetService.delete(id)
-    } catch {
-      // ignore
-    }
+function handleDelete(id: number) {
+  itemToDeleteId.value = id
+  isDeleteModalOpen.value = true
+}
+
+async function confirmDelete() {
+  if (itemToDeleteId.value === null) return
+  isDeleting.value = true
+  const id = itemToDeleteId.value
+  try {
+    await supersetService.delete(id)
+  } catch (err) {
+    console.warn('Backend delete failed, removing locally:', err)
+  } finally {
     connections.value = connections.value.filter((c) => c.id !== id)
+    isDeleting.value = false
+    isDeleteModalOpen.value = false
+    itemToDeleteId.value = null
   }
 }
 </script>
@@ -121,7 +137,7 @@ async function handleDelete(id: number, host: string) {
       <!-- Card 1 -->
       <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[16px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex items-center gap-[12px]">
         <div class="bg-[#e8eeff] rounded-[8px] size-[40px] flex items-center justify-center shrink-0 text-[#2952cc]">
-          <Database class="size-[20px]" />
+          <Database class="size-[20px] text-[#2952cc]" />
         </div>
         <div class="flex flex-col gap-[2px]">
           <p class="text-[12px] font-normal text-[#64748b] leading-[18px]">Total koneksi</p>
@@ -132,7 +148,7 @@ async function handleDelete(id: number, host: string) {
       <!-- Card 2 -->
       <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[16px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex items-center gap-[12px]">
         <div class="bg-[#e8eeff] rounded-[8px] size-[40px] flex items-center justify-center shrink-0 text-[#2952cc]">
-          <CheckCircle2 class="size-[20px]" />
+          <CheckCircle2 class="size-[20px] text-[#2952cc]" />
         </div>
         <div class="flex flex-col gap-[2px]">
           <p class="text-[12px] font-normal text-[#64748b] leading-[18px]">Terkoneksi dengan dashboard</p>
@@ -211,7 +227,7 @@ async function handleDelete(id: number, host: string) {
                 </button>
                 <button
                   type="button"
-                  @click="handleDelete(item.id, item.hostServer)"
+                  @click="handleDelete(item.id)"
                   class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
                   title="Hapus Koneksi"
                 >
@@ -242,5 +258,15 @@ async function handleDelete(id: number, host: string) {
         </div>
       </div>
     </div>
+
+    <!-- Modal Konfirmasi Hapus (Figma Node 159:49581) -->
+    <ConfirmDeleteModal
+      :is-open="isDeleteModalOpen"
+      :is-loading="isDeleting"
+      title="Hapus Superset?"
+      message="Apakah Anda yakin ingin menghapus koneksi Superset ini?"
+      @confirm="confirmDelete"
+      @cancel="isDeleteModalOpen = false"
+    />
   </div>
 </template>

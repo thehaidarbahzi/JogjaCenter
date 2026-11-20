@@ -84,6 +84,7 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
         Route::prefix("setting")->group(function () {
             Route::post("/preference", [PreferenceController::class, "add"]);
             Route::put("/preference", [PreferenceController::class, "update"]);
+            Route::post("/preference/upload", [PreferenceController::class, "upload"]);
             Route::delete("/preference", [
                 PreferenceController::class,
                 "delete",

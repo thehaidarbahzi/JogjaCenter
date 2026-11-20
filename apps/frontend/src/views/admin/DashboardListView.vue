@@ -13,6 +13,7 @@ import {
 } from 'lucide-vue-next'
 import { dashboardContentService } from '@/services/dashboardContentService'
 import { menuService } from '@/services/menuService'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 
 const router = useRouter()
 
@@ -27,7 +28,7 @@ export interface DashboardAdminItem {
 }
 
 // Default mock dashboards matching Figma Node 1:6649
-const dashboards = ref<DashboardAdminItem[]>([
+const defaultDashboards: DashboardAdminItem[] = [
   {
     id: 1,
     title: 'Kunjungan Wisatawan Bulanan',
@@ -73,9 +74,15 @@ const dashboards = ref<DashboardAdminItem[]>([
     createdAt: '05 Sep 2026',
     updatedAt: '09 Okt 2026',
   },
-])
+]
 
+const dashboards = ref<DashboardAdminItem[]>([])
 const isLoading = ref(false)
+
+// Delete confirmation modal state
+const isDeleteModalOpen = ref(false)
+const dashboardToDelete = ref<{ id: number; title: string } | null>(null)
+const isDeleting = ref(false)
 
 onMounted(async () => {
   await loadDashboards()
@@ -85,14 +92,14 @@ async function loadDashboards() {
   isLoading.value = true
   try {
     const [contents, menus] = await Promise.all([
-      dashboardContentService.getAll().catch(() => []),
+      dashboardContentService.getAll().catch(() => null),
       menuService.getAll().catch(() => []),
     ])
 
     const menuMap = new Map<number, string>()
     menus.forEach((m) => menuMap.set(m.id, m.name))
 
-    if (contents && contents.length > 0) {
+    if (Array.isArray(contents)) {
       dashboards.value = contents.map((c) => ({
         id: c.id,
         title: c.name,
@@ -104,7 +111,7 @@ async function loadDashboards() {
       }))
     }
   } catch (err) {
-    console.warn('Gagal memuat dashboard dari backend, menggunakan data contoh:', err)
+    console.warn('Gagal memuat dashboard dari backend:', err)
   } finally {
     isLoading.value = false
   }
@@ -149,21 +156,31 @@ function handleGoToEdit(id: number) {
   router.push(`/admin/dashboards/${id}/edit`)
 }
 
-async function handleDelete(id: number, title: string) {
-  if (confirm(`Apakah Anda yakin ingin menghapus dashboard "${title}"?`)) {
-    try {
-      await dashboardContentService.delete(id)
-    } catch (e) {
-      console.warn('Backend delete failed, removing locally:', e)
-    }
+function handleDeleteDashboard(id: number, title: string) {
+  dashboardToDelete.value = { id, title }
+  isDeleteModalOpen.value = true
+}
+
+async function confirmDeleteDashboard() {
+  if (!dashboardToDelete.value) return
+  isDeleting.value = true
+  const id = dashboardToDelete.value.id
+  try {
+    await dashboardContentService.delete(id)
+  } catch (e) {
+    console.warn('Backend delete failed, removing locally:', e)
+  } finally {
     dashboards.value = dashboards.value.filter((d) => d.id !== id)
+    isDeleting.value = false
+    isDeleteModalOpen.value = false
+    dashboardToDelete.value = null
   }
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Page Header (Figma 1:6653) -->
+    <!-- Page Header (Figma 1:6611) -->
     <div class="flex flex-col gap-[4px] items-start min-h-[72px] w-full">
       <p class="font-normal text-[12px] leading-[18px] text-[#2952cc] w-full">
         Administrasi / Dashboard
@@ -172,50 +189,47 @@ async function handleDelete(id: number, title: string) {
         Kelola Dashboard
       </h1>
       <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
-        Kelola katalog, pemilik, dan status publikasi dashboard pemerintah kota.
+        Daftar seluruh dashboard interaktif visualisasi data Kota Yogyakarta.
       </p>
     </div>
 
-    <!-- Dashboard Summary (3 Cards - Figma 1:6658) -->
+    <!-- Summary Metrics (3 Cards - Figma 1:6617) -->
     <div class="flex flex-col sm:flex-row gap-[16px] items-start w-full">
-      <!-- Card 1: Total Dashboard (Gold Border) -->
-      <div class="bg-white border border-[#c9971c] rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
+      <!-- Card 1: Total Dashboard (Primary Gold border) -->
+      <div class="bg-white border border-[#c9971c] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
         <div class="bg-[#fbf3dc] flex items-center justify-center rounded-[8px] shrink-0 size-[40px]">
           <LayoutDashboard class="size-[20px] text-[#c9971c]" />
         </div>
         <div class="flex flex-1 flex-col gap-[2px] items-start">
           <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Total dashboard</p>
           <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalDashboard }}</p>
-          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Koleksi dashboard aktif</p>
         </div>
       </div>
 
       <!-- Card 2: Sudah Terbit -->
-      <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
         <div class="bg-[#eaf0ff] flex items-center justify-center rounded-[8px] shrink-0 size-[40px]">
           <Globe2 class="size-[20px] text-[#2952cc]" />
         </div>
         <div class="flex flex-1 flex-col gap-[2px] items-start">
           <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Sudah terbit</p>
           <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalTerbit }}</p>
-          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Dapat diakses public/private</p>
         </div>
       </div>
 
       <!-- Card 3: Draft -->
-      <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
         <div class="bg-[#eaf0ff] flex items-center justify-center rounded-[8px] shrink-0 size-[40px]">
           <CalendarClock class="size-[20px] text-[#2952cc]" />
         </div>
         <div class="flex flex-1 flex-col gap-[2px] items-start">
           <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Draft</p>
           <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalDraft }}</p>
-          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Tidak dapat diakses public/private</p>
         </div>
       </div>
     </div>
 
-    <!-- Search and Filters (Figma 1:6683) -->
+    <!-- Search and Filters Toolbar (Figma 1:6641) -->
     <div class="flex flex-col sm:flex-row gap-[12px] items-end w-full">
       <!-- Search Input -->
       <div class="flex flex-1 flex-col gap-[4px] items-start w-full">
@@ -224,13 +238,13 @@ async function handleDelete(id: number, title: string) {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="Cari judul dashboard"
+            placeholder="Cari dashboard, kategori, sumber data"
             class="w-full bg-transparent text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none"
           />
         </div>
       </div>
 
-      <!-- Publikasi Dropdown Filter -->
+      <!-- Publikasi Filter -->
       <div class="flex flex-col gap-[4px] items-start w-full sm:w-[176px]">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Publikasi</label>
         <div class="relative bg-white border border-[#e2e8f0] flex h-[48px] items-center px-[16px] rounded-[8px] w-full">
@@ -247,17 +261,17 @@ async function handleDelete(id: number, title: string) {
         </div>
       </div>
 
-      <!-- Toolbar Action Button -->
+      <!-- Add Action Button (Figma 1:6647: Primary Button) -->
       <button
         type="button"
         @click="handleGoToCreate"
-        class="bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 flex h-[48px] items-center justify-center rounded-[8px] w-full sm:w-[132px] font-medium text-[14px] leading-[20px] text-white transition cursor-pointer shrink-0"
+        class="bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 flex h-[48px] items-center justify-center rounded-[8px] w-full sm:w-[160px] font-medium text-[14px] leading-[20px] text-white transition cursor-pointer shrink-0"
       >
-        Tambah
+        Tambah Dashboard
       </button>
     </div>
 
-    <!-- Dashboard Table Card (Figma 1:6692) -->
+    <!-- Dashboards Table Card (Figma 1:6649) -->
     <div class="bg-white border border-[#e2e8f0] flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] w-full">
       <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
       <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase tracking-wider w-full select-none">
@@ -266,9 +280,9 @@ async function handleDelete(id: number, title: string) {
         <span class="w-[130px] shrink-0">KATEGORI</span>
         <span class="w-[140px] shrink-0">SUMBER DATA</span>
         <span class="w-[110px] shrink-0">PUBLIKASI</span>
-        <span class="w-[130px] shrink-0">CREATED AT</span>
-        <span class="w-[134px] shrink-0">UPDATED AT</span>
-        <span class="w-[150px] text-center shrink-0">AKSI</span>
+        <span class="w-[110px] shrink-0">CREATED AT</span>
+        <span class="w-[110px] shrink-0">UPDATED AT</span>
+        <span class="w-[88px] text-center shrink-0">AKSI</span>
       </div>
 
       <!-- Table Body -->
@@ -305,8 +319,9 @@ async function handleDelete(id: number, title: string) {
             {{ dash.sumberData }}
           </span>
 
-          <!-- PUBLIKASI -->
+          <!-- PUBLIKASI (Badges with dot) -->
           <div class="w-[110px] shrink-0">
+            <!-- Public Badge -->
             <div
               v-if="dash.publikasi === 'Public'"
               class="bg-[#dcfce7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
@@ -314,6 +329,7 @@ async function handleDelete(id: number, title: string) {
               <span class="size-[6px] rounded-full bg-[#15803d]"></span>
               <span class="font-normal text-[12px] leading-[18px] text-[#15803d]">Public</span>
             </div>
+            <!-- Private Badge -->
             <div
               v-else-if="dash.publikasi === 'Private'"
               class="bg-[#eaf0ff] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
@@ -321,6 +337,7 @@ async function handleDelete(id: number, title: string) {
               <span class="size-[6px] rounded-full bg-[#2952cc]"></span>
               <span class="font-normal text-[12px] leading-[18px] text-[#2952cc]">Private</span>
             </div>
+            <!-- Draft Badge -->
             <div
               v-else
               class="bg-[#fef3c7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
@@ -331,17 +348,17 @@ async function handleDelete(id: number, title: string) {
           </div>
 
           <!-- CREATED AT -->
-          <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+          <span class="w-[110px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
             {{ dash.createdAt }}
           </span>
 
           <!-- UPDATED AT -->
-          <span class="w-[134px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+          <span class="w-[110px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
             {{ dash.updatedAt }}
           </span>
 
           <!-- AKSI (34px buttons with Pencil and Trash2) -->
-          <div class="w-[150px] flex items-center justify-center gap-[8px] shrink-0">
+          <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
             <button
               type="button"
               @click="handleGoToEdit(dash.id)"
@@ -352,7 +369,7 @@ async function handleDelete(id: number, title: string) {
             </button>
             <button
               type="button"
-              @click="handleDelete(dash.id, dash.title)"
+              @click="handleDeleteDashboard(dash.id, dash.title)"
               class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition cursor-pointer"
               title="Delete"
             >
@@ -362,7 +379,7 @@ async function handleDelete(id: number, title: string) {
         </div>
       </div>
 
-      <!-- Table Footer (Pagination) -->
+      <!-- Table Footer (Pagination - Figma 1:6702) -->
       <div class="border-t border-[#e2e8f0] flex items-center justify-between p-[16px] w-full text-[12px] leading-[18px] text-[#64748b]">
         <span>Menampilkan 1–{{ filteredDashboards.length }} dari {{ filteredDashboards.length }} dashboard</span>
         <div class="flex gap-[4px] items-center">
@@ -386,5 +403,14 @@ async function handleDelete(id: number, title: string) {
         </div>
       </div>
     </div>
+    <!-- Modal Konfirmasi Hapus (Figma Node 159:50134) -->
+    <ConfirmDeleteModal
+      :is-open="isDeleteModalOpen"
+      :is-loading="isDeleting"
+      title="Hapus Dashboard?"
+      message="Apakah Anda yakin ingin menghapus dashboard ini?"
+      @confirm="confirmDeleteDashboard"
+      @cancel="isDeleteModalOpen = false"
+    />
   </div>
 </template>

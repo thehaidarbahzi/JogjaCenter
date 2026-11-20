@@ -43,7 +43,7 @@ function handleBack() {
 }
 
 async function handleSave() {
-  if (!form.value.name.trim() || !form.value.description.trim() || !form.value.publication) return
+  if (!form.value.name.trim() || !form.value.publication) return
   isLoading.value = true
   errorMessage.value = ''
 
@@ -103,6 +103,7 @@ async function handleSave() {
           v-model="form.name"
           type="text"
           required
+          maxlength="100"
           placeholder="Masukkan nama kategori"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
@@ -111,18 +112,17 @@ async function handleSave() {
       <!-- Deskripsi -->
       <div class="flex flex-col gap-[6px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-          Deskripsi <span class="text-rose-500">*</span>
+          Deskripsi
         </label>
         <textarea
           v-model="form.description"
           rows="4"
-          maxlength="240"
-          required
+          maxlength="1000"
           placeholder="Masukkan deskripsi ringkasan kategori"
           class="w-full rounded-[8px] border border-[#e2e8f0] bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs resize-none"
         ></textarea>
         <p class="text-[12px] leading-[18px] text-[#64748b]">
-          Maksimal 240 karakter untuk ringkasan kategori.
+          Maksimal 1000 karakter untuk ringkasan kategori.
         </p>
       </div>
 

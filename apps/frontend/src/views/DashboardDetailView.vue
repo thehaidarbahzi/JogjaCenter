@@ -115,11 +115,15 @@ async function mountEmbeddedSuperset() {
   embedError.value = null
 
   try {
+    const guestInfo = await supersetService.fetchGuestToken(embeddedDashboardId.value!).catch(() => null)
+    const activeDomain = guestInfo?.superset_domain || supersetDomain.value
+
     await embedDashboard({
       id: embeddedDashboardId.value,
-      supersetDomain: supersetDomain.value,
+      supersetDomain: activeDomain,
       mountPoint: supersetContainerRef.value,
       fetchGuestToken: async () => {
+        if (guestInfo?.token) return guestInfo.token
         const res = await supersetService.fetchGuestToken(embeddedDashboardId.value!)
         return res.token
       },

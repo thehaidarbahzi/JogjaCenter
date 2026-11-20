@@ -58,7 +58,7 @@ export const userService = {
     async getUsers(): Promise<AdminUserItem[]> {
         try {
             const response = await apiClient.get<any[]>('/app/user')
-            if (response.data && Array.isArray(response.data) && response.data.length > 0) {
+            if (response.data && Array.isArray(response.data)) {
                 return response.data.map((u) => {
                     const roleName = u.roles && u.roles.length > 0 ? u.roles[0].name : 'User'
                     const capitalizedRole = roleName.charAt(0).toUpperCase() + roleName.slice(1)
@@ -138,11 +138,16 @@ export const userService = {
             roleId = 3
         }
 
-        const response = await apiClient.put<{ message: string; user?: any }>(`/app/user/${id}`, {
+        const body: Record<string, any> = {
             fullname: payload.fullname || payload.name,
             email: payload.email,
             role_id: roleId,
-        })
+        }
+        if (payload.username !== undefined) {
+            body.username = payload.username
+        }
+
+        const response = await apiClient.put<{ message: string; user?: any }>(`/app/user/${id}`, body)
         return response.data
     },
 

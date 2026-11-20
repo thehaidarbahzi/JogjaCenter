@@ -33,7 +33,20 @@ class UserController extends Controller
             );
         }
 
-        return response()->json($user, Response::HTTP_OK);
+        return response()->json(
+            [
+                "user" => [
+                    "id" => $user->id,
+                    "fullname" => $user->fullname,
+                    "username" => $user->username,
+                    "email" => $user->email,
+                    "roles" => $user->roles->pluck("name")->all(),
+                    "created_at" => $user->created_at,
+                    "updated_at" => $user->updated_at,
+                ],
+            ],
+            Response::HTTP_OK,
+        );
     }
 
     public function update(Request $request, int $id)
@@ -55,9 +68,9 @@ class UserController extends Controller
         ];
 
         $validated = $request->validate([
-            "fullname" => ["nullable", "string", "max:255"],
-            "username" => ["nullable", "string", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
-            "email" => ["nullable", "email", "unique:users,email," . $id],
+            "fullname" => ["nullable", "string", "max:100"],
+            "username" => ["nullable", "string", "min:5", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
+            "email" => ["nullable", "email", "max:255", Rule::unique("users", "email")->ignore($id)->withoutTrashed()],
             "role_id" => ["nullable"],
         ]);
 
@@ -159,7 +172,7 @@ class UserController extends Controller
     public function invite(Request $request)
     {
         $validation = $request->validate([
-            "email" => ["required", "email"],
+            "email" => ["required", "email", "max:255"],
             "role" => ["required"],
             "inviter" => ["nullable", "integer", "exists:users,id"],
         ]);
@@ -284,15 +297,18 @@ class UserController extends Controller
 
         $hasConfirmation = $request->has("password_confirmation");
         $validation = $request->validate([
-            "password" => $hasConfirmation
-                ? ["required", "confirmed", "string", Password::min(8)->mixedCase()->numbers()]
-                : ["required", "string", "min:6"],
+            "password" => [
+                "required",
+                "string",
+                Password::min(8)->mixedCase()->numbers(),
+                ...($hasConfirmation ? ["confirmed"] : []),
+            ],
             "fullname" => ["nullable", "string", "max:100"],
             "name" => ["nullable", "string", "max:100"],
             "username" => [
                 "nullable",
                 "string",
-                "min:3",
+                "min:5",
                 "max:30",
                 Rule::unique("users", "username")->withoutTrashed(),
             ],

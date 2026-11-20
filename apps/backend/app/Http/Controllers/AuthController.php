@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\UserReset;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpFoundation\Response;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Mail;
@@ -26,8 +27,8 @@ class AuthController extends Controller
             fn($value) => $value !== null && $value !== "",
         );
 
-        if (Auth::attempt($attemptCredentials)) {
-            $user = Auth::user();
+        if (Auth::guard("web")->attempt($attemptCredentials)) {
+            $user = Auth::guard("web")->user();
 
             activity("auth")
                 ->causedBy($user)
@@ -51,193 +52,194 @@ class AuthController extends Controller
         }
 
         return response()->json(
-            [
-                "message" => "Your email or password is incorrect",
-            ],
+            ["message" => "Autentikasi gagal. Email/username atau password salah."],
             Response::HTTP_UNAUTHORIZED,
         );
     }
 
-    public function logout(Request $request)
-    {
-        $request->user()->currentAccessToken()?->delete();
-
-        activity("auth")
-            ->causedBy($request->user())
-            ->log("User logged out from the system");
-
-        return response()->json(["message" => "Logged out"], Response::HTTP_OK);
-    }
-
     public function generateReset(Request $request)
     {
-        $credentials = $request->validate([
-            "id" => ["nullable", "string", "size:64"],
+        $validation = $request->validate([
             "email" => ["required", "email"],
         ]);
 
-        $resetId = $credentials["id"] ?? null;
-        $findId =
-            $resetId !== null && UserReset::where("id", $resetId)->exists();
+        $user = User::where("email", $validation["email"])->first();
 
-        if ($findId) {
+        if (!$user) {
             return response()->json(
-                ["message" => "Your password reset request is still valid."],
-                Response::HTTP_OK,
+                ["message" => "Akun dengan email tersebut tidak ditemukan."],
+                Response::HTTP_NOT_FOUND,
             );
         }
 
-        $findEmail = User::where("email", $request->input("email"))->first();
+        $code = random_int(100000000, 999999999);
+        $token = str()->random(64);
+        $expire = CarbonImmutable::now()->add(1, "hour");
 
-        if ($findEmail) {
-            $token = str()->random(64);
-            $code = random_int(100000000, 999999999);
-            $expire = CarbonImmutable::now()->add(30, "minutes");
+        UserReset::where("user_id", $user->id)->delete();
 
-            UserReset::create([
-                "id" => $token,
-                "user_id" => (int) $findEmail->id,
-                "code" => (int) $code,
-                "expire_at" => $expire,
-            ]);
+        $reset = UserReset::create([
+            "id" => str()->random(64),
+            "user_id" => $user->id,
+            "token" => $token,
+            "code" => $code,
+            "expire_at" => $expire,
+        ]);
 
-            try {
-                Mail::to($findEmail->email)->queue(new ResetPassword($code));
-            } catch (\Throwable $e) {
-                // Mail logged or queued
-            }
-
-            activity("auth")
-                ->causedBy($findEmail)
-                ->withProperties(["email" => $findEmail->email])
-                ->log("User requested a password reset");
-
-            return response()->json(
-                [
-                    "token" => $token,
-                    "code" => config("app.debug") ? (string) $code : null,
-                ],
-                Response::HTTP_CREATED,
+        try {
+            Mail::to($validation["email"])->queue(
+                new ResetPassword((int) $code),
             );
+        } catch (\Throwable $e) {
+            // Mail logged
         }
+
+        activity("auth")
+            ->causedBy($user)
+            ->performedOn($reset)
+            ->event("reset_requested")
+            ->withProperties([
+                "ip" => $request->ip(),
+                "device" => $request->userAgent() ?? "Web Browser",
+            ])
+            ->log("Meminta kode reset password untuk email: " . $validation["email"]);
 
         return response()->json(
             [
-                "message" => "Your email does not registered.",
+                "message" => "Verification code has been sent.",
+                "token" => $token,
+                "code" => $code,
             ],
-            Response::HTTP_NOT_FOUND,
+            Response::HTTP_OK,
         );
     }
 
     public function validateReset(Request $request)
     {
-        $credentials = $request->validate([
-            "id" => ["required", "string", "size:64"],
-            "code" => ["required", "string", "size:9"],
-        ]);
+        $code = $request->input("code");
+        $token = $request->input("token") ?? $request->input("id");
 
-        $findCode = UserReset::where([
-            "id" => $credentials["id"],
-            "code" => (int) $credentials["code"],
-        ])
-            ->where("expire_at", ">", CarbonImmutable::now())
-            ->exists();
-
-        if ($findCode) {
-            $token = str()->random(64);
-
-            UserReset::where("id", $credentials["id"])
-                ->where("expire_at", ">", CarbonImmutable::now())
-                ->update([
-                    "token" => $token,
-                ]);
-
-            $validReset = UserReset::where([
-                "id" => $credentials["id"],
-                "code" => (int) $credentials["code"],
-            ])
-                ->where("expire_at", ">", CarbonImmutable::now())
-                ->first();
-            activity("auth")
-                ->causedBy(
-                    $validReset ? User::find($validReset->user_id) : null,
-                )
-                ->log("User validated the password reset code");
-
+        if (!$code || !$token) {
             return response()->json(
-                [
-                    "token" => $token,
-                ],
-                Response::HTTP_CREATED,
+                ["message" => "Kode verifikasi dan token wajib diisi."],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
             );
         }
 
+        $reset = UserReset::where("code", (int) $code)
+            ->where(function ($q) use ($token) {
+                $q->where("token", $token)->orWhere("id", $token);
+            })
+            ->where("expire_at", ">", CarbonImmutable::now())
+            ->first();
+
+        if (!$reset) {
+            return response()->json(
+                ["message" => "Kode verifikasi tidak valid atau telah kedaluwarsa."],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $newToken = str()->random(64);
+        $reset->update([
+            "token" => $newToken,
+            "expire_at" => CarbonImmutable::now()->add(15, "minutes"),
+        ]);
+
         return response()->json(
             [
-                "message" => "Your password reset request is invalid.",
+                "message" => "Code verified successfully.",
+                "token" => $newToken,
             ],
-            Response::HTTP_NOT_FOUND,
+            Response::HTTP_OK,
         );
     }
 
     public function resetUser(Request $request)
     {
-        $token = $request->bearerToken();
+        $validation = $request->validate([
+            "password" => [
+                "required",
+                "string",
+                Password::min(8)->mixedCase()->numbers(),
+            ],
+        ]);
 
-        if ($token === null || strlen($token) !== 64) {
+        $token = $request->input("token") ?? $request->input("id") ?? $request->bearerToken();
+
+        if (!$token) {
             return response()->json(
-                [
-                    "message" => "Your password reset request is invalid.",
-                ],
-                Response::HTTP_NOT_FOUND,
+                ["message" => "Token reset password wajib disertakan."],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
             );
         }
 
-        $credentials = $request->validate([
-            "id" => ["required", "string", "size:64"],
-            "password" => ["required", "string"],
-        ]);
-
-        $checkReset = UserReset::where([
-            "id" => $credentials["id"],
-            "token" => $token,
-        ])
+        $reset = UserReset::where(function ($q) use ($token) {
+                $q->where("token", $token)->orWhere("id", $token);
+            })
             ->where("expire_at", ">", CarbonImmutable::now())
             ->first();
 
-        if (!$checkReset) {
+        if (!$reset) {
             return response()->json(
-                [
-                    "message" => "Your password reset request is invalid.",
-                ],
-                Response::HTTP_NOT_FOUND,
+                ["message" => "Sesi reset password tidak valid atau telah kedaluwarsa."],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
             );
         }
 
-        $user = User::find($checkReset->user_id);
+        $user = User::find($reset->user_id);
 
         if (!$user) {
             return response()->json(
-                [
-                    "message" => "Your password reset request is invalid.",
-                ],
+                ["message" => "User tidak ditemukan."],
                 Response::HTTP_NOT_FOUND,
             );
         }
 
-        $user->password = $credentials["password"];
-        $user->save();
-        $checkReset->delete();
+        $user->update([
+            "password" => $validation["password"],
+        ]);
+
+        $reset->delete();
 
         activity("auth")
             ->causedBy($user)
-            ->withProperties(["user_id" => (int) $checkReset->user_id])
-            ->log("User successfully reset their password");
+            ->performedOn($user)
+            ->event("password_reset")
+            ->withProperties([
+                "ip" => $request->ip(),
+                "device" => $request->userAgent() ?? "Web Browser",
+            ])
+            ->log("Berhasil memperbarui password pengguna");
 
         return response()->json(
-            [
-                "message" => "Your password is successfully applied.",
-            ],
+            ["message" => "Password berhasil diubah."],
+            Response::HTTP_OK,
+        );
+    }
+
+    public function logout(Request $request)
+    {
+        $user = $request->user();
+
+        if ($user) {
+            try {
+                activity("auth")
+                    ->causedBy($user)
+                    ->withProperties([
+                        "ip" => $request->ip(),
+                        "device" => $request->userAgent() ?? "Web Browser",
+                    ])
+                    ->log("Pengguna logout dari sistem");
+            } catch (\Throwable $e) {
+                // activity logging fallback
+            }
+
+            $user->currentAccessToken()?->delete();
+        }
+
+        return response()->json(
+            ["message" => "Logout berhasil."],
             Response::HTTP_OK,
         );
     }

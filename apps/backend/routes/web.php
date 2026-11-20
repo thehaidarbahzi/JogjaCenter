@@ -3,9 +3,134 @@
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use App\Models\Preference;
 
-Route::get("/", function () {
+if (!function_exists('renderLiveOpenGraphHtml')) {
+    /**
+     * Renders HTML with OpenGraph and Twitter Card metadata
+     * sourced live from database preferences for web crawlers and social previews.
+     */
+    function renderLiveOpenGraphHtml(Request $request, ?string $path = null) {
+        try {
+            $prefs = Preference::all()->keyBy('key');
+        } catch (\Throwable $e) {
+            $prefs = collect();
+        }
+
+        $appName = 'Jogja Center';
+        if (isset($prefs['identitas'])) {
+            $identitas = json_decode($prefs['identitas']->value, true);
+            $appName = $identitas['appName'] ?? $appName;
+        } elseif (isset($prefs['identitas_appName'])) {
+            $appName = $prefs['identitas_appName']->value ?: $appName;
+        }
+
+        $title = "{$appName} — Portal Data Terpadu DIY";
+        $description = "Portal data terpadu Pemerintah Daerah Daerah Istimewa Yogyakarta untuk mengakses dashboard dan informasi publik terkini.";
+        $keywords = "data jogja, dashboard publik, pemda diy, open data jogja";
+
+        if (isset($prefs['metadata'])) {
+            $meta = json_decode($prefs['metadata']->value, true);
+            $title = $meta['title'] ?? $title;
+            $description = $meta['description'] ?? $description;
+            $keywords = $meta['keywords'] ?? $keywords;
+        } else {
+            if (isset($prefs['metadata_metaTitle']) && $prefs['metadata_metaTitle']->value) {
+                $title = $prefs['metadata_metaTitle']->value;
+            }
+            if (isset($prefs['metadata_metaDescription']) && $prefs['metadata_metaDescription']->value) {
+                $description = $prefs['metadata_metaDescription']->value;
+            }
+            if (isset($prefs['metadata_keywords']) && $prefs['metadata_keywords']->value) {
+                $keywords = $prefs['metadata_keywords']->value;
+            }
+        }
+
+        $imageUrl = url('/assets/tugu.jpg');
+        if (isset($prefs['banner'])) {
+            $banner = json_decode($prefs['banner']->value, true);
+            if (!empty($banner['imageUrl'])) {
+                $imageUrl = Str::startsWith($banner['imageUrl'], 'http') ? $banner['imageUrl'] : url($banner['imageUrl']);
+            }
+        } elseif (isset($prefs['banner_imageUrl']) && $prefs['banner_imageUrl']->value) {
+            $val = $prefs['banner_imageUrl']->value;
+            $imageUrl = Str::startsWith($val, 'http') ? $val : url($val);
+        } elseif (isset($prefs['identitas'])) {
+            $idData = json_decode($prefs['identitas']->value, true);
+            if (!empty($idData['logoUrl'])) {
+                $imageUrl = Str::startsWith($idData['logoUrl'], 'http') ? $idData['logoUrl'] : url($idData['logoUrl']);
+            }
+        }
+
+        $frontendUrl = rtrim(env('FRONTEND_URL', 'http://localhost:5173'), '/');
+        $cleanPath = ltrim((string) $path, '/');
+        $targetUrl = $cleanPath ? "{$frontendUrl}/{$cleanPath}" : $frontendUrl;
+
+        $escTitle = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $escDesc = htmlspecialchars($description, ENT_QUOTES, 'UTF-8');
+        $escKeywords = htmlspecialchars($keywords, ENT_QUOTES, 'UTF-8');
+        $escAppName = htmlspecialchars($appName, ENT_QUOTES, 'UTF-8');
+        $escImageUrl = htmlspecialchars($imageUrl, ENT_QUOTES, 'UTF-8');
+        $escTargetUrl = htmlspecialchars($targetUrl, ENT_QUOTES, 'UTF-8');
+
+        return response("<!doctype html>
+<html lang=\"id\">
+<head>
+    <meta charset=\"UTF-8\">
+    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
+    <title>{$escTitle}</title>
+    <meta name=\"title\" content=\"{$escTitle}\">
+    <meta name=\"description\" content=\"{$escDesc}\">
+    <meta name=\"keywords\" content=\"{$escKeywords}\">
+    <meta name=\"author\" content=\"Pemerintah Daerah Daerah Istimewa Yogyakarta\">
+
+    <!-- Open Graph / WhatsApp / Facebook / Telegram -->
+    <meta property=\"og:type\" content=\"website\">
+    <meta property=\"og:url\" content=\"{$escTargetUrl}\">
+    <meta property=\"og:site_name\" content=\"{$escAppName}\">
+    <meta property=\"og:title\" content=\"{$escTitle}\">
+    <meta property=\"og:description\" content=\"{$escDesc}\">
+    <meta property=\"og:image\" content=\"{$escImageUrl}\">
+
+    <!-- Twitter Cards -->
+    <meta name=\"twitter:card\" content=\"summary_large_image\">
+    <meta name=\"twitter:title\" content=\"{$escTitle}\">
+    <meta name=\"twitter:description\" content=\"{$escDesc}\">
+    <meta name=\"twitter:image\" content=\"{$escImageUrl}\">
+
+    <!-- Client-side redirect for human browsers -->
+    <script>
+        window.location.replace('{$escTargetUrl}');
+    </script>
+</head>
+<body>
+    <noscript>
+        <p><a href=\"{$escTargetUrl}\">Menuju ke {$escAppName}</a></p>
+    </noscript>
+</body>
+</html>", 200, ['Content-Type' => 'text/html; charset=UTF-8']);
+    }
+}
+
+Route::get("/", function (Request $request) {
+    $ua = $request->userAgent() ?? '';
+    $isCrawler = (bool) preg_match('/(facebookexternalhit|WhatsApp|Twitterbot|TelegramBot|Discordbot|LinkedInBot|Googlebot|bingbot|Baiduspider)/i', $ua);
+
+    if ($isCrawler) {
+        return renderLiveOpenGraphHtml($request);
+    }
+
     return view("welcome");
+});
+
+// Dynamic social share & OpenGraph crawler endpoint
+Route::get('/share/{path?}', function (Request $request, ?string $path = null) {
+    return renderLiveOpenGraphHtml($request, $path);
+})->where('path', '.*');
+
+Route::get('/og-preview', function (Request $request) {
+    return renderLiveOpenGraphHtml($request);
 });
 
 Route::get('/activate/{id}', function ($id) {
@@ -149,41 +274,28 @@ Route::get("/db-check", function (Request $request) {
             align-items: center;
             background: var(--card-bg);
         }
-        header h1 {
-            font-size: 20px;
-            font-weight: 700;
+        .header-title {
+            font-size: 18px;
+            font-weight: 600;
             display: flex;
             align-items: center;
             gap: 12px;
         }
-        .badge-count {
-            background: #0369a1;
-            color: #e0f2fe;
+        .header-meta {
             font-size: 12px;
-            padding: 3px 10px;
-            border-radius: 9999px;
-            font-weight: 600;
+            color: var(--text-muted);
         }
         .content {
+            flex: 1;
             padding: 24px;
             overflow-y: auto;
-            flex: 1;
         }
-        .card {
+        .table-container {
             background: var(--card-bg);
             border: 1px solid var(--border);
             border-radius: 8px;
-            margin-bottom: 24px;
             overflow: hidden;
-        }
-        .card-header {
-            padding: 12px 16px;
-            border-bottom: 1px solid var(--border);
-            font-weight: 600;
-            font-size: 13px;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            color: var(--text-muted);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
         }
         table {
             width: 100%;
@@ -191,26 +303,30 @@ Route::get("/db-check", function (Request $request) {
             font-size: 13px;
             text-align: left;
         }
-        th, td {
-            padding: 10px 14px;
-            border-bottom: 1px solid var(--border);
-        }
         th {
-            background: rgba(0,0,0,0.2);
+            background: #111827;
+            padding: 12px 16px;
             font-weight: 600;
-            color: var(--text-muted);
+            color: #e2e8f0;
+            border-bottom: 1px solid var(--border);
             position: sticky;
             top: 0;
+            white-space: nowrap;
+        }
+        td {
+            padding: 10px 16px;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.4);
+            color: #cbd5e1;
+            max-width: 300px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
         tr:hover td {
             background: rgba(255,255,255,0.02);
         }
-        .pk {
-            color: #fbbf24;
-            font-weight: 700;
-        }
         .empty-state {
-            padding: 40px;
+            padding: 48px;
             text-align: center;
             color: var(--text-muted);
             font-size: 14px;
@@ -221,101 +337,63 @@ Route::get("/db-check", function (Request $request) {
     <aside>
         <div class="sidebar-header">
             <h2>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: middle;">
-                    <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-                    <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"></path>
-                </svg>
-                SQLite Database
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>
+                DB Explorer
             </h2>
-            <p>' . htmlspecialchars(config("database.connections.sqlite.database")) . '</p>
+            <p>' . htmlspecialchars(database_path('database.sqlite')) . '</p>
         </div>
         <ul class="table-list">';
 
         foreach ($tables as $t) {
-            $active = ($t === $selectedTable) ? ' active' : '';
+            $activeClass = ($t === $selectedTable) ? 'active' : '';
             $cnt = $tableCounts[$t] ?? 0;
-            $html .= '<li class="table-item' . $active . '">
-                <a href="?table=' . urlencode($t) . '">
-                    <span>' . htmlspecialchars($t) . '</span>
-                    <span class="badge">' . $cnt . '</span>
-                </a>
-            </li>';
+            $html .= '<li class="table-item ' . $activeClass . '">';
+            $html .= '<a href="?table=' . urlencode($t) . '">';
+            $html .= '<span>' . htmlspecialchars($t) . '</span>';
+            $html .= '<span class="badge">' . $cnt . '</span>';
+            $html .= '</a></li>';
         }
 
         $html .= '</ul>
     </aside>
     <main>
         <header>
-            <h1>
-                Table: <code>' . htmlspecialchars($selectedTable ?? 'None') . '</code>
-                <span class="badge-count">' . $totalRows . ' rows</span>
-            </h1>
+            <div class="header-title">
+                <span>' . htmlspecialchars($selectedTable ?? 'No Table Selected') . '</span>
+            </div>
+            <div class="header-meta">
+                Total Rows: <strong>' . $totalRows . '</strong> (Showing up to 100)
+            </div>
         </header>
         <div class="content">';
 
         if (!$selectedTable) {
-            $html .= '<div class="empty-state">No tables found in this database.</div>';
+            $html .= '<div class="empty-state">No table selected or no tables found in database.</div>';
+        } else if (empty($rows)) {
+            $html .= '<div class="empty-state">Table <strong>' . htmlspecialchars($selectedTable) . '</strong> is empty.</div>';
         } else {
-            // Schema card
-            $html .= '<div class="card">
-                <div class="card-header">Schema Columns</div>
-                <div style="overflow-x: auto;">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Column Name</th>
-                                <th>Data Type</th>
-                                <th>Nullable</th>
-                                <th>Default Value</th>
-                                <th>Primary Key</th>
-                            </tr>
-                        </thead>
-                        <tbody>';
+            $html .= '<div class="table-container"><div style="overflow-x:auto;"><table><thead><tr>';
             foreach ($columns as $col) {
-                $html .= '<tr>
-                    <td>' . htmlspecialchars((string)$col->cid) . '</td>
-                    <td><strong>' . htmlspecialchars($col->name) . '</strong></td>
-                    <td><code>' . htmlspecialchars($col->type ?: 'ANY') . '</code></td>
-                    <td>' . ($col->notnull ? '<span style="color:#ef4444;">No</span>' : '<span style="color:#22c55e;">Yes</span>') . '</td>
-                    <td>' . htmlspecialchars($col->dflt_value ?? 'NULL') . '</td>
-                    <td>' . ($col->pk ? '<span class="pk">&#10003; PK</span>' : '&mdash;') . '</td>
-                </tr>';
+                $html .= '<th>' . htmlspecialchars($col->name) . ' <span style="font-weight:normal; font-size:10px; color:var(--text-muted);">(' . htmlspecialchars($col->type) . ')</span></th>';
             }
-            $html .= '</tbody></table></div></div>';
+            $html .= '</tr></thead><tbody>';
 
-            // Data rows card
-            $html .= '<div class="card">
-                <div class="card-header">Data Records (Showing up to 100 rows)</div>
-                <div style="overflow-x: auto;">';
-
-            if (empty($rows)) {
-                $html .= '<div class="empty-state">No rows in this table yet.</div>';
-            } else {
-                $html .= '<table><thead><tr>';
+            foreach ($rows as $row) {
+                $html .= '<tr>';
                 foreach ($columns as $col) {
-                    $html .= '<th>' . htmlspecialchars($col->name) . '</th>';
-                }
-                $html .= '</tr></thead><tbody>';
-
-                foreach ($rows as $row) {
-                    $html .= '<tr>';
-                    foreach ($columns as $col) {
-                        $colName = $col->name;
-                        $val = $row->$colName ?? null;
-                        if (is_null($val)) {
-                            $html .= '<td style="color:var(--text-muted); font-style:italic;">NULL</td>';
-                        } else {
-                            $html .= '<td>' . htmlspecialchars((string)$val) . '</td>';
-                        }
+                    $colName = $col->name;
+                    $val = $row->$colName ?? null;
+                    if (is_null($val)) {
+                        $html .= '<td style="color:var(--text-muted); font-style:italic;">NULL</td>';
+                    } else {
+                        $html .= '<td>' . htmlspecialchars((string)$val) . '</td>';
                     }
-                    $html .= '</tr>';
                 }
-                $html .= '</tbody></table>';
+                $html .= '</tr>';
             }
-            $html .= '</div></div>';
+            $html .= '</tbody></table>';
         }
+        $html .= '</div></div>';
 
         $html .= '</div></main></body></html>';
 

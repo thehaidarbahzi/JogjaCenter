@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { menuService, type MenuItem } from '@/services/menuService'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import {
   FolderTree,
   Globe2,
@@ -79,6 +80,11 @@ const defaultCategories: CategoryItem[] = [
 const categories = ref<CategoryItem[]>([])
 const isLoading = ref(false)
 
+// Delete confirmation modal state
+const isDeleteModalOpen = ref(false)
+const categoryToDelete = ref<{ id: number; name: string } | null>(null)
+const isDeleting = ref(false)
+
 function formatDate(isoStr?: string) {
   if (!isoStr) return '—'
   try {
@@ -109,14 +115,11 @@ async function fetchCategories() {
   isLoading.value = true
   try {
     const items = await menuService.getAll()
-    if (items && items.length > 0) {
+    if (Array.isArray(items)) {
       categories.value = items.map(mapApiToCategory)
-    } else {
-      categories.value = defaultCategories
     }
   } catch (err) {
-    console.warn('Gagal mengambil data kategori dari backend, menggunakan data fallback:', err)
-    categories.value = defaultCategories
+    console.warn('Gagal mengambil data kategori dari backend:', err)
   } finally {
     isLoading.value = false
   }
@@ -159,14 +162,24 @@ function handleGoToEdit(id: number) {
   router.push(`/admin/parents/${id}/edit`)
 }
 
-async function handleDeleteCategory(id: number, name: string) {
-  if (confirm(`Apakah Anda yakin ingin menghapus kategori "${name}"?`)) {
-    try {
-      await menuService.delete(id)
-    } catch (e) {
-      console.warn('Backend delete failed, removing locally:', e)
-    }
+function handleDeleteCategory(id: number, name: string) {
+  categoryToDelete.value = { id, name }
+  isDeleteModalOpen.value = true
+}
+
+async function confirmDeleteCategory() {
+  if (!categoryToDelete.value) return
+  isDeleting.value = true
+  const id = categoryToDelete.value.id
+  try {
+    await menuService.delete(id)
+  } catch (e) {
+    console.warn('Backend delete failed, removing locally:', e)
+  } finally {
     categories.value = categories.value.filter((p) => p.id !== id)
+    isDeleting.value = false
+    isDeleteModalOpen.value = false
+    categoryToDelete.value = null
   }
 }
 </script>
@@ -405,5 +418,15 @@ async function handleDeleteCategory(id: number, name: string) {
         Kategori berstatus draft belum diterbitkan. ID, Created at, dan Updated at dikelola otomatis oleh sistem.
       </span>
     </div>
+
+    <!-- Modal Konfirmasi Hapus (Figma Node 159:50134) -->
+    <ConfirmDeleteModal
+      :is-open="isDeleteModalOpen"
+      :is-loading="isDeleting"
+      title="Hapus Kategori?"
+      message="Apakah Anda yakin ingin menghapus kategori ini?"
+      @confirm="confirmDeleteCategory"
+      @cancel="isDeleteModalOpen = false"
+    />
   </div>
 </template>

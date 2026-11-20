@@ -32,15 +32,21 @@ const preferencesStore = usePreferencesStore()
         </p>
         <div class="flex gap-[12px] items-center w-full">
           <Mail class="size-[20px] text-white shrink-0" />
-          <span class="font-normal text-[12px] leading-[18px] text-white">
+          <a
+            :href="`mailto:${preferencesStore.footer.email || 'jogjacenter@jogjaprov.go.id'}`"
+            class="font-normal text-[12px] leading-[18px] text-white hover:underline truncate"
+          >
             {{ preferencesStore.footer.email || 'jogjacenter@jogjaprov.go.id' }}
-          </span>
+          </a>
         </div>
         <div class="flex gap-[12px] items-center w-full">
           <Phone class="size-[20px] text-white shrink-0" />
-          <span class="font-normal text-[12px] leading-[18px] text-white">
+          <a
+            :href="`tel:${preferencesStore.footer.phone || '(0274) 562811'}`"
+            class="font-normal text-[12px] leading-[18px] text-white hover:underline"
+          >
             {{ preferencesStore.footer.phone || '(0274) 562811' }}
-          </span>
+          </a>
         </div>
         <div class="flex gap-[12px] items-start w-full">
           <MapPin class="size-[20px] text-white shrink-0 mt-0.5" />
@@ -51,8 +57,8 @@ const preferencesStore = usePreferencesStore()
       </div>
     </div>
 
-    <!-- Divider (h-px w-full) -->
-    <div class="bg-white/10 h-px w-full" />
+    <!-- Divider (h-px w-full, Figma: #183278) -->
+    <div class="bg-[#183278] h-px w-full" />
 
     <!-- Footer Legal (h-[87px] px-[80px]) -->
     <div class="flex h-[87px] items-center px-6 lg:px-[80px] w-full">

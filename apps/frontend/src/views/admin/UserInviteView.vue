@@ -166,6 +166,7 @@ function copyActivationLink() {
           v-model="email"
           type="email"
           required
+          maxlength="255"
           placeholder="nama@email.com"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />

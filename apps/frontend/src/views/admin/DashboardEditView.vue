@@ -138,6 +138,7 @@ async function handleDelete() {
           v-model="form.dashboard"
           type="text"
           required
+          maxlength="255"
           placeholder="Masukkan judul dashboard"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
@@ -170,12 +171,12 @@ async function handleDelete() {
         </label>
         <textarea
           v-model="form.deskripsi"
-          maxlength="240"
+          maxlength="1000"
           placeholder="Tuliskan ringkasan isi, tujuan, dan cakupan data dashboard."
           class="w-full h-[104px] rounded-[8px] border border-[#e2e8f0] bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#475569] focus:border-[#2952cc] focus:outline-none transition shadow-xs resize-none"
         ></textarea>
         <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
-          Maksimal 240 karakter untuk ringkasan katalog.
+          Maksimal 1000 karakter untuk ringkasan katalog.
         </p>
       </div>
 
@@ -236,7 +237,7 @@ async function handleDelete() {
           @click="handleDelete"
           class="h-[48px] px-4 rounded-[8px] border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
         >
-          <Trash2 class="size-[16px]\" />
+          <Trash2 class="size-[16px]" />
           <span>Hapus</span>
         </button>
 

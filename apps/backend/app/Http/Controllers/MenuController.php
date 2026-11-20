@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Menu;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 class MenuController extends Controller
@@ -11,7 +12,7 @@ class MenuController extends Controller
     public function add(Request $request)
     {
         $validation = $request->validate([
-            "name" => ["required", "string", "max:100"],
+            "name" => ["required", "string", "max:100", "unique:menus,name"],
             "description" => ["nullable", "string", "max:1000"],
             "visibility" => ["required", "in:public,private,off"],
         ]);
@@ -46,8 +47,14 @@ class MenuController extends Controller
     public function update(Request $request)
     {
         $validation = $request->validate([
-            "id" => ["required", "string"],
-            "name" => ["sometimes", "nullable", "string", "max:100"],
+            "id" => ["required"],
+            "name" => [
+                "sometimes",
+                "nullable",
+                "string",
+                "max:100",
+                Rule::unique("menus", "name")->ignore((int) $request->input("id")),
+            ],
             "description" => ["sometimes", "nullable", "string", "max:1000"],
             "visibility" => [
                 "sometimes",
@@ -98,7 +105,7 @@ class MenuController extends Controller
     public function delete(Request $request)
     {
         $validation = $request->validate([
-            "id" => ["required", "string"],
+            "id" => ["required"],
         ]);
 
         $menu = Menu::find((int) $validation["id"]);
@@ -129,33 +136,19 @@ class MenuController extends Controller
             // activity logging fallback
         }
 
-        return response()->json(
-            ["message" => "Menu deleted successfully."],
-            Response::HTTP_OK,
-        );
+        return response()->json([
+            "message" => "Menu deleted successfully.",
+        ]);
     }
 
     public function show(Request $request, ?string $id = null)
     {
-        $user = $request->user("sanctum");
-        $query = Menu::query();
-
-        // Role-based visibility:
-        // Visitors (unauthenticated): only public
-        // Normal users: public and private
-        // Admin / Superadmin: all (including off)
-        if (!$user) {
-            $query->where("visibility", "public");
-        } elseif (!$user->roles->contains(fn($r) => in_array($r->name, ['admin', 'superadmin']))) {
-            $query->whereIn("visibility", ["public", "private"]);
-        }
-
-        if ($id !== null) {
-            $menu = (clone $query)->where("id", (int) $id)->first();
+        if ($id !== null && $id !== "") {
+            $menu = Menu::with("contents")->find((int) $id);
 
             if (!$menu) {
                 return response()->json(
-                    ["message" => "Menu does not exist."],
+                    ["message" => "Menu not found."],
                     Response::HTTP_NOT_FOUND,
                 );
             }
@@ -166,6 +159,56 @@ class MenuController extends Controller
             );
         }
 
-        return response()->json(["data" => $query->get()], Response::HTTP_OK);
+        $isPublic = !auth("sanctum")->check();
+
+        if ($isPublic) {
+            $menus = Menu::with([
+                "contents" => function ($query) {
+                    $query->where("visibility", "public");
+                },
+            ])
+                ->where("visibility", "public")
+                ->get();
+        } else {
+            $menus = Menu::with("contents")->get();
+        }
+
+        return response()->json(
+            ["data" => $menus],
+            Response::HTTP_OK,
+        );
+    }
+
+    public function fetchAll(Request $request)
+    {
+        $isPublic = !auth("sanctum")->check();
+
+        if ($isPublic) {
+            $menus = Menu::with([
+                "contents" => function ($query) {
+                    $query->where("visibility", "public");
+                },
+            ])
+                ->where("visibility", "public")
+                ->get();
+        } else {
+            $menus = Menu::with("contents")->get();
+        }
+
+        return response()->json($menus, Response::HTTP_OK);
+    }
+
+    public function fetchById(Request $request, int $id)
+    {
+        $menu = Menu::with("contents")->find($id);
+
+        if (!$menu) {
+            return response()->json(
+                ["message" => "Menu not found."],
+                Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        return response()->json($menu, Response::HTTP_OK);
     }
 }

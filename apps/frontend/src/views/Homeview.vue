@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 import tuguJpg from '@/assets/tugu.jpg'
 
 const router = useRouter()
 const preferencesStore = usePreferencesStore()
+
+watchEffect(() => {
+  if (preferencesStore.isLoaded && preferencesStore.banner.isEnabled === false) {
+    router.replace('/dashboard')
+  }
+})
 
 const heroTitle = computed(() => {
   return preferencesStore.banner.title || 'Pusat Monitoring dan Informasi Jogja Center'
@@ -36,7 +42,10 @@ function handleGoToDashboard() {
 </script>
 
 <template>
-  <div class="flex-1 flex items-center bg-[#f8fafc] w-full min-h-[calc(100vh-64px-316px)]">
+  <div
+    class="flex-1 flex items-center bg-[#f8fafc] w-full min-h-[calc(100vh-64px-316px)]"
+    :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
+  >
     <!-- Hero Container (Figma 1:4631: px-[80px] py-[96px], gap-[80px]) -->
     <div class="w-full max-w-[1440px] mx-auto px-6 sm:px-12 lg:px-[80px] py-12 lg:py-[96px] flex flex-col lg:flex-row items-center justify-between gap-12 lg:gap-[80px]">
       <!-- Hero Copy (w-[560px], gap-[24px]) -->
@@ -57,11 +66,11 @@ function handleGoToDashboard() {
         </button>
       </div>
 
-      <!-- Hero Illustration -->
+      <!-- Hero Illustration (tugu.jpg / custom uploaded banner image) -->
       <div class="flex-1 w-full flex items-center justify-center lg:justify-end min-w-px">
         <img
           :src="heroImage"
-          alt="Tugu Yogyakarta"
+          alt="Banner Jogja Center"
           class="w-full max-w-[480px] h-auto rounded-[16px] object-cover shadow-md select-none border border-slate-200"
         />
       </div>

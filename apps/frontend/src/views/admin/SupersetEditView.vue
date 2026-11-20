@@ -140,6 +140,7 @@ async function handleDelete() {
             v-model="host"
             type="text"
             required
+            maxlength="255"
             class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs font-mono"
           />
         </div>
@@ -153,6 +154,7 @@ async function handleDelete() {
             v-model="username"
             type="text"
             required
+            maxlength="255"
             class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
           />
         </div>
@@ -166,6 +168,7 @@ async function handleDelete() {
             <input
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
+              maxlength="255"
               placeholder="••••••••••••••••••••••"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[44px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />

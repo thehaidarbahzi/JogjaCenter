@@ -53,6 +53,19 @@ async function handleSubmit() {
     return
   }
 
+  const hasUpper = /[A-Z]/.test(form.value.password)
+  const hasLower = /[a-z]/.test(form.value.password)
+  const hasNum = /[0-9]/.test(form.value.password)
+  if (!hasUpper || !hasLower || !hasNum) {
+    errorMessage.value = 'Password harus mengandung minimal 1 huruf besar, 1 huruf kecil, dan 1 angka.'
+    return
+  }
+
+  if (form.value.username.length < 5 || form.value.username.length > 30) {
+    errorMessage.value = 'Username harus terdiri dari 5-30 karakter.'
+    return
+  }
+
   isLoading.value = true
 
   try {
@@ -60,6 +73,7 @@ async function handleSubmit() {
       id: invitationToken,
       password: form.value.password,
       fullname: form.value.fullName,
+      username: form.value.username,
     })
 
     flowState.value = 'success'
@@ -113,6 +127,7 @@ function handleContactAdmin() {
               v-model="form.fullName"
               type="text"
               required
+              maxlength="100"
               placeholder="Masukkan nama lengkap"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] px-[16px] text-[14px] outline-none transition focus:border-[#2952cc] placeholder:text-[#64748b] text-[#0f172a]"
             />
@@ -125,6 +140,8 @@ function handleContactAdmin() {
               v-model="form.username"
               type="text"
               required
+              minlength="5"
+              maxlength="30"
               placeholder="Masukkan username"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] px-[16px] text-[14px] outline-none transition focus:border-[#2952cc] placeholder:text-[#64748b] text-[#0f172a]"
             />

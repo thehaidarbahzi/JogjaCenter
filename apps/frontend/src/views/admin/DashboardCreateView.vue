@@ -58,7 +58,7 @@ async function handleSave() {
   try {
     await dashboardContentService.create({
       name: form.value.dashboard.trim(),
-      description: form.value.deskripsi.trim() || 'Dashboard deskripsi',
+      description: form.value.deskripsi.trim(),
       menu_id: Number(form.value.kategoriId),
       superset_id: sid,
       visibility: visibilityMap[form.value.publikasi] || 'public',
@@ -113,6 +113,7 @@ async function handleSave() {
           v-model="form.dashboard"
           type="text"
           required
+          maxlength="255"
           placeholder="Masukkan judul dashboard"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
@@ -145,12 +146,12 @@ async function handleSave() {
         </label>
         <textarea
           v-model="form.deskripsi"
-          maxlength="240"
+          maxlength="1000"
           placeholder="Tuliskan ringkasan isi, tujuan, dan cakupan data dashboard."
           class="w-full h-[104px] rounded-[8px] border border-[#e2e8f0] bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#475569] focus:border-[#2952cc] focus:outline-none transition shadow-xs resize-none"
         ></textarea>
         <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
-          Maksimal 240 karakter untuk ringkasan katalog.
+          Maksimal 1000 karakter untuk ringkasan katalog.
         </p>
       </div>
 

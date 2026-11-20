@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\MenuContent;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 class MenuContentController extends Controller
@@ -11,7 +12,7 @@ class MenuContentController extends Controller
     public function add(Request $request)
     {
         $validation = $request->validate([
-            "name" => ["required", "string", "max:255"],
+            "name" => ["required", "string", "max:255", "unique:menu_contents,name"],
             "description" => ["nullable", "string", "max:1000"],
             "superset_id" => ["required", "string", "max:1000"],
             "menu_id" => ["required", "integer", "exists:menus,id"],
@@ -46,12 +47,13 @@ class MenuContentController extends Controller
     public function update(Request $request)
     {
         $validation = $request->validate([
-            "id" => ["required", "string"],
+            "id" => ["required"],
             "name" => [
                 "sometimes",
                 "nullable",
                 "string",
                 "max:255",
+                Rule::unique("menu_contents", "name")->ignore((int) $request->input("id")),
             ],
             "description" => [
                 "sometimes",
@@ -126,65 +128,50 @@ class MenuContentController extends Controller
     public function delete(Request $request)
     {
         $validation = $request->validate([
-            "id" => ["required", "string"],
+            "id" => ["required"],
         ]);
 
-        $content = MenuContent::find((int) $validation["id"]);
+        $menu = MenuContent::find((int) $validation["id"]);
 
-        if (!$content) {
+        if (!$menu) {
             return response()->json(
                 ["message" => "Menu Content does not exist."],
                 Response::HTTP_NOT_FOUND,
             );
         }
 
-        $oldAttributes = $content->toArray();
-        $name = $content->name;
+        $oldAttributes = $menu->toArray();
+        $menuName = $menu->name;
 
-        $content->delete();
+        $menu->delete();
 
         try {
             activity("dashboard")
                 ->causedBy($request->user())
-                ->performedOn($content)
                 ->event("deleted")
                 ->withProperties([
                     "ip" => $request->ip(),
                     "device" => $request->userAgent() ?? "Web Browser",
                     "old" => $oldAttributes,
                 ])
-                ->log("Menghapus dashboard: " . $name);
+                ->log("Menghapus dashboard: " . $menuName);
         } catch (\Throwable $e) {
             // activity logging fallback
         }
 
-        return response()->json(
-            ["message" => "Menu Content deleted successfully."],
-            Response::HTTP_OK,
-        );
+        return response()->json([
+            "message" => "Menu Content deleted successfully.",
+        ]);
     }
 
     public function show(Request $request, ?string $id = null)
     {
-        $user = $request->user("sanctum");
-        $query = MenuContent::with("menu");
-
-        // Role-based visibility:
-        // Visitors (unauthenticated): only public
-        // Normal users: public and private
-        // Admin / Superadmin: all (including off)
-        if (!$user) {
-            $query->where("visibility", "public");
-        } elseif (!$user->roles->contains(fn($r) => in_array($r->name, ['admin', 'superadmin']))) {
-            $query->whereIn("visibility", ["public", "private"]);
-        }
-
-        if ($id !== null) {
-            $content = (clone $query)->where("id", (int) $id)->first();
+        if ($id !== null && $id !== "") {
+            $content = MenuContent::with("menu")->find((int) $id);
 
             if (!$content) {
                 return response()->json(
-                    ["message" => "Menu Content does not exist."],
+                    ["message" => "Menu Content not found."],
                     Response::HTTP_NOT_FOUND,
                 );
             }
@@ -195,9 +182,55 @@ class MenuContentController extends Controller
             );
         }
 
+        $isPublic = !auth("sanctum")->check();
+
+        if ($isPublic) {
+            $contents = MenuContent::with("menu")
+                ->where("visibility", "public")
+                ->get();
+        } else {
+            $contents = MenuContent::with("menu")->get();
+        }
+
         return response()->json(
-            ["data" => $query->get()],
+            ["data" => $contents],
             Response::HTTP_OK,
         );
+    }
+
+    public function fetchAll(Request $request)
+    {
+        $isPublic = !auth("sanctum")->check();
+
+        if ($isPublic) {
+            $contents = MenuContent::with("menu")
+                ->where("visibility", "public")
+                ->get();
+        } else {
+            $contents = MenuContent::with("menu")->get();
+        }
+
+        return response()->json($contents, Response::HTTP_OK);
+    }
+
+    public function fetchById(Request $request, int $id)
+    {
+        $content = MenuContent::with("menu")->find($id);
+
+        if (!$content) {
+            return response()->json(
+                ["message" => "Menu Content not found."],
+                Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        return response()->json($content, Response::HTTP_OK);
+    }
+
+    public function fetchByMenuId(Request $request, int $id)
+    {
+        $contents = MenuContent::where("menu_id", $id)->get();
+
+        return response()->json($contents, Response::HTTP_OK);
     }
 }

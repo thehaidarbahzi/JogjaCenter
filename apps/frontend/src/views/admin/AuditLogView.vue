@@ -182,20 +182,14 @@ async function fetchLogs() {
     const res = await activityLogService.getLogs({
       per_page: 20,
     })
-    if (res && res.data && res.data.length > 0) {
+    if (res && res.data && Array.isArray(res.data)) {
       logs.value = res.data.map(mapApiLogToItem)
       totalItems.value = res.meta?.total || res.data.length
       totalPages.value = res.meta?.last_page || 1
       currentPage.value = res.meta?.current_page || 1
-    } else {
-      logs.value = defaultMockLogs
-      totalItems.value = defaultMockLogs.length
-      totalPages.value = 1
     }
   } catch (err) {
-    console.warn('Gagal memuat log aktivitas dari backend, menggunakan data contoh:', err)
-    logs.value = defaultMockLogs
-    totalItems.value = defaultMockLogs.length
+    console.warn('Gagal memuat log aktivitas dari backend:', err)
   } finally {
     isLoading.value = false
   }
@@ -249,59 +243,85 @@ function closeDetail() {
             @click="closeDetail"
             class="w-[156px] h-[48px] bg-[#183278] hover:bg-[#0f2260] active:bg-[#0a1845] rounded-[8px] font-medium text-[14px] text-white flex items-center justify-center transition cursor-pointer"
         >
-          &larr;&nbsp;&nbsp;Kembali
+          Kembali ke Log
         </button>
       </div>
 
-      <!-- Change Comparison Card (Figma 1:6163) -->
-      <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[24px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] space-y-[16px]">
-        <div class="flex items-center justify-between">
-          <p class="font-semibold text-[16px] text-[#0f172a] leading-[24px]">
-            Perubahan sebelum dan sesudah
-          </p>
+      <!-- Ringkasan Info (Figma 1:6129) -->
+      <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[24px] space-y-[16px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)]">
+        <h2 class="font-bold text-[18px] text-[#0f172a] leading-[26px]">
+          Ringkasan Peristiwa
+        </h2>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-[16px]">
+          <div>
+            <p class="text-[12px] text-[#64748b]">ID Log</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.code }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Waktu Peristiwa</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.fullTimestamp }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Nama Aktor</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.name }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Email Aktor</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.email }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Role</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.role }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Modul</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.module }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Alamat IP</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.ip }}</p>
+          </div>
+          <div>
+            <p class="text-[12px] text-[#64748b]">Perangkat/Browser</p>
+            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.device }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- JSON Diff Payload Cards (Figma 1:6135) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
+        <!-- Payload Sebelum -->
+        <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[20px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex flex-col h-[320px]">
+          <h3 class="font-medium text-[14px] text-[#0f172a] mb-2">Payload Sebelum (Old State)</h3>
+          <div class="flex-1 bg-[#0f172a] rounded-[8px] p-[16px] overflow-auto font-mono text-[12px] text-[#e2e8f0]">
+            <pre v-if="activeDetailLog.beforeJson">{{ JSON.stringify(activeDetailLog.beforeJson, null, 2) }}</pre>
+            <p v-else class="text-slate-500 italic">Tidak ada snapshot kondisi sebelum aksi (Initial Creation / View Action)</p>
+          </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
-          <!-- Sebelum -->
-          <div class="bg-[#101828] rounded-[8px] overflow-hidden flex flex-col h-[290px]">
-            <div class="bg-[#475569] px-[16px] py-[12px] flex items-center justify-between text-white">
-              <span class="font-medium text-[14px] leading-[20px]">Sebelum</span>
-              <span class="font-normal text-[12px] leading-[18px]">JSON</span>
-            </div>
-            <div class="p-[16px] overflow-y-auto space-y-[8px] flex-1 text-[#e2e8f0] font-mono text-[12px] leading-[18px]">
-              <div class="flex gap-[12px] items-start">
-                <div class="w-[4px] h-[18px] bg-[#64748b] rounded-[2px] shrink-0"></div>
-                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.beforeJson ? JSON.stringify(activeDetailLog.beforeJson, null, 2) : '{\n  "role": "Admin",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Sesudah -->
-          <div class="bg-[#101828] rounded-[8px] overflow-hidden flex flex-col h-[290px]">
-            <div class="bg-[#15803d] px-[16px] py-[12px] flex items-center justify-between text-white">
-              <span class="font-medium text-[14px] leading-[20px]">Sesudah</span>
-              <span class="font-normal text-[12px] leading-[18px]">JSON</span>
-            </div>
-            <div class="p-[16px] overflow-y-auto space-y-[8px] flex-1 text-[#e2e8f0] font-mono text-[12px] leading-[18px]">
-              <div class="flex gap-[12px] items-start">
-                <div class="w-[4px] h-[18px] bg-[#15803d] rounded-[2px] shrink-0"></div>
-                <div class="flex-1 whitespace-pre-wrap">{{ activeDetailLog.afterJson ? JSON.stringify(activeDetailLog.afterJson, null, 2) : '{\n  "role": "Admin",\n  "module": "Superset",\n  "permissions": ["lihat", "buat", "ubah", "uji_koneksi"],\n  "scope": "workspace:pariwisata"\n}' }}</div>
-              </div>
-            </div>
+        <!-- Payload Sesudah -->
+        <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[20px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex flex-col h-[320px]">
+          <h3 class="font-medium text-[14px] text-[#0f172a] mb-2">Payload Sesudah (New State)</h3>
+          <div class="flex-1 bg-[#0f172a] rounded-[8px] p-[16px] overflow-auto font-mono text-[12px] text-[#38bdf8]">
+            <pre v-if="activeDetailLog.afterJson">{{ JSON.stringify(activeDetailLog.afterJson, null, 2) }}</pre>
+            <p v-else class="text-slate-500 italic">Tidak ada payload perubahan data</p>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Main List View Mode (Figma 1:6214) -->
+    <!-- Table Mode (Figma 1:6215) -->
     <div v-else class="space-y-[24px]">
-      <!-- Header (Figma 1:6219: Page header with title and description only) -->
-      <div class="space-y-[4px]">
-        <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
+      <!-- Header -->
+      <div>
+        <p class="text-[12px] text-[#2952cc] font-normal leading-[18px]">
+          Administrasi / Log Aktivitas
+        </p>
+        <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px] mt-1">
           Log Aktivitas
         </h1>
-        <p class="font-normal text-[14px] text-[#475569] leading-[22px]">
-          Audit perubahan, akses, dan kejadian keamanan di seluruh modul Jogja Center.
+        <p class="text-[14px] text-[#64748b] leading-[22px] mt-1">
+          Daftar seluruh aktivitas penting yang tercatat dalam sistem portal data.
         </p>
       </div>
 
@@ -331,7 +351,7 @@ function closeDetail() {
               <option value="Admin">Admin</option>
               <option value="User">User</option>
             </select>
-            <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
+            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-[16px] pointer-events-none" />
           </div>
         </div>
 
@@ -344,26 +364,30 @@ function closeDetail() {
                 class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
             >
               <option value="Semua modul">Semua modul</option>
+              <option value="Dashboard">Dashboard</option>
               <option value="Superset">Superset</option>
               <option value="Hak Akses">Hak Akses</option>
-              <option value="Dashboard">Dashboard</option>
-              <option value="Kategori">Kategori</option>
-              <option value="User">User</option>
+              <option value="Preferensi">Preferensi</option>
+              <option value="Pengguna">Pengguna</option>
             </select>
-            <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
+            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-[16px] pointer-events-none" />
           </div>
         </div>
 
-        <!-- Rentang Tanggal -->
-        <div class="w-[282px]">
-          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Rentang tanggal</label>
+        <!-- Rentang Waktu -->
+        <div class="w-[170px]">
+          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Rentang Waktu</label>
           <div class="relative">
-            <input
+            <select
                 v-model="selectedDateRange"
-                type="text"
-                class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
-            />
-            <ChevronDown class="absolute right-[16px] top-[16px] size-[16px] text-[#64748b] pointer-events-none" />
+                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
+            >
+              <option value="24–30 Sep 2026">24–30 Sep 2026</option>
+              <option value="7 Hari Terakhir">7 Hari Terakhir</option>
+              <option value="30 Hari Terakhir">30 Hari Terakhir</option>
+              <option value="Bulan Ini">Bulan Ini</option>
+            </select>
+            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-[16px] pointer-events-none" />
           </div>
         </div>
       </div>

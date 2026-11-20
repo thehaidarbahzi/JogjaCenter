@@ -119,7 +119,10 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans">
+  <div
+    class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans"
+    :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
+  >
     <!-- Topbar -->
     <header
       class="h-[64px] text-white flex items-center justify-between px-[32px] sticky top-0 z-40 select-none border-b border-black/10 transition-colors"
@@ -183,7 +186,7 @@ async function handleLogout() {
                 {{ currentUser.name }}
               </p>
               <p class="font-normal text-[12px] leading-[18px] text-[#64748b] truncate">
-                {{ currentUser.email || `${currentUser.name.toLowerCase().replace(/\s+/g, '')}@jogjakota.go.id` }}
+                {{ currentUser.email }}
               </p>
               <div class="mt-1">
                 <span class="bg-[#d6e9fd] text-[#0775c5] text-[12px] font-normal px-[8px] py-[2px] rounded-full inline-block">
@@ -196,7 +199,7 @@ async function handleLogout() {
           <!-- Divider -->
           <div class="bg-[#e2e8f0] h-px w-full" />
 
-          <!-- Logout Button -->
+          <!-- Logout Button (Figma: text-[#d33027] hover:bg-[#ffece9]) -->
           <button
             @click="handleLogout"
             class="w-full text-left px-[12px] h-[40px] rounded-[8px] text-[14px] font-medium text-[#d33027] hover:bg-[#ffece9] flex items-center gap-[8px] cursor-pointer transition"
@@ -305,7 +308,10 @@ async function handleLogout() {
       </aside>
 
       <!-- Content View Container -->
-      <main class="flex-1 overflow-y-auto p-[24px] sm:p-[32px] bg-[#f8fafc]">
+      <main
+        class="flex-1 overflow-y-auto p-[24px] sm:p-[32px] bg-[#f8fafc]"
+        :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
+      >
         <router-view />
       </main>
     </div>

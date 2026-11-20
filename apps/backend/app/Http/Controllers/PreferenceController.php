@@ -26,14 +26,17 @@ class PreferenceController extends Controller
         $type = $request->input("type", "text");
         $key = (string) $request->input("key", "");
 
+        $hasFile = $request->hasFile("value") || $request->hasFile("file");
+
         $rules = [
             "key" => ["required", "string", "max:255"],
             "type" => ["sometimes", "in:text,image"],
         ];
 
-        if ($type === "image" || $request->hasFile("value")) {
+        if ($type === "image" || $hasFile) {
             $type = "image";
-            $rules["value"] = array_merge(
+            $fileInputKey = $request->hasFile("file") ? "file" : "value";
+            $rules[$fileInputKey] = array_merge(
                 ["required", "file"],
                 $this->imageRules($key),
             );
@@ -46,19 +49,13 @@ class PreferenceController extends Controller
 
         $existing = Preference::where("key", $validation["key"])->first();
 
-        if ($existing) {
-            return response()->json(
-                ["message" => "Preference already exist."],
-                Response::HTTP_CONFLICT,
-            );
-        }
-
-        $value = $validation["value"];
+        $value = $validation["value"] ?? "";
 
         if ($type === "image") {
+            $file = $request->file("value") ?? $request->file("file");
             try {
                 $value = $this->storeImage(
-                    $request->file("value"),
+                    $file,
                     $validation["key"],
                 );
             } catch (RuntimeException $e) {
@@ -67,14 +64,26 @@ class PreferenceController extends Controller
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                 );
             }
+        } else {
+            $value = $this->processBase64Images($value, $validation["key"]);
         }
 
         try {
-            $preference = Preference::create([
-                "key" => $validation["key"],
-                "value" => $value,
-                "type" => $type,
-            ]);
+            if ($existing) {
+                $existing->update([
+                    "value" => $value,
+                    "type" => $type,
+                ]);
+                $preference = $existing->fresh();
+            } else {
+                $preference = Preference::create([
+                    "key" => $validation["key"],
+                    "value" => $value,
+                    "type" => $type,
+                ]);
+            }
+
+            $this->syncRelatedPreferences($preference->key, $preference->value);
         } catch (\Throwable $e) {
             if ($type === "image") {
                 $this->deleteStoredImage($value);
@@ -87,21 +96,21 @@ class PreferenceController extends Controller
             activity("preferensi")
                 ->causedBy($request->user())
                 ->performedOn($preference)
-                ->event("created")
+                ->event($existing ? "updated" : "created")
                 ->withProperties([
                     "ip" => $request->ip(),
                     "device" => $request->userAgent() ?? "Web Browser",
                     "key" => $preference->key,
                     "type" => $preference->type,
                 ])
-                ->log("Menambahkan pengaturan preferensi: " . $preference->key);
+                ->log(($existing ? "Memperbarui" : "Menambahkan") . " pengaturan preferensi: " . $preference->key);
         } catch (\Throwable $e) {
             // activity logging fallback
         }
 
         return response()->json(
             [
-                "message" => "Preference added successfully.",
+                "message" => "Preference " . ($existing ? "updated" : "added") . " successfully.",
                 "data" => $preference,
             ],
             Response::HTTP_OK,
@@ -111,19 +120,24 @@ class PreferenceController extends Controller
     public function update(Request $request)
     {
         $idInput = $request->input("id");
-        $preference = is_numeric($idInput)
-            ? Preference::find((int) $idInput)
-            : Preference::where("key", $idInput)->first();
+        $preference = null;
+        if ($idInput !== null && $idInput !== "") {
+            $preference = is_numeric($idInput)
+                ? Preference::find((int) $idInput)
+                : Preference::where("key", $idInput)->first();
+        }
 
         if (!$preference && $request->has("key")) {
             $preference = Preference::where("key", $request->input("key"))->first();
         }
 
         if (!$preference) {
-            return response()->json(
-                ["message" => "Preference does not exist."],
-                Response::HTTP_NOT_FOUND,
-            );
+            $fallbackKey = (string) ($request->input("key") ?: ($idInput ?: "pref_" . Str::random(6)));
+            $preference = Preference::create([
+                "key" => $fallbackKey,
+                "value" => "",
+                "type" => "text",
+            ]);
         }
 
         if ($this->hasInvalidUpload($request)) {
@@ -134,7 +148,7 @@ class PreferenceController extends Controller
         }
 
         $validation = $request->validate([
-            "id" => ["required"],
+            "id" => ["sometimes"],
             "key" => [
                 "sometimes",
                 "string",
@@ -152,18 +166,22 @@ class PreferenceController extends Controller
         $newValue = null;
         $oldValue = null;
 
-        if ($request->hasFile("value")) {
+        $hasFile = $request->hasFile("value") || $request->hasFile("file");
+
+        if ($hasFile) {
             $newType = "image";
+            $fileInputKey = $request->hasFile("file") ? "file" : "value";
             $request->validate([
-                "value" => array_merge(
+                $fileInputKey => array_merge(
                     ["file"],
                     $this->imageRules($newKey),
                 ),
             ]);
 
             try {
+                $file = $request->file("value") ?? $request->file("file");
                 $newValue = $this->storeImage(
-                    $request->file("value"),
+                    $file,
                     $newKey,
                 );
             } catch (RuntimeException $e) {
@@ -180,7 +198,7 @@ class PreferenceController extends Controller
                 "value" => ["string"],
             ]);
 
-            $newValue = $request->input("value");
+            $newValue = $this->processBase64Images($request->input("value"), $newKey);
             $oldValue =
                 $preference->type === "image" ? $preference->value : null;
         }
@@ -202,8 +220,10 @@ class PreferenceController extends Controller
                     fn($value) => $value !== null,
                 ),
             );
+
+            $this->syncRelatedPreferences($preference->key, $preference->value);
         } catch (\Throwable $e) {
-            if ($request->hasFile("value") && $newValue !== null) {
+            if ($hasFile && $newValue !== null) {
                 $this->deleteStoredImage($newValue);
             }
 
@@ -238,6 +258,34 @@ class PreferenceController extends Controller
             "message" => "Preference updated successfully.",
             "data" => $preference->fresh(),
         ]);
+    }
+
+    public function upload(Request $request)
+    {
+        $key = (string) $request->input("key", "upload");
+
+        $request->validate([
+            "file" => ["required", "file", "max:10240"],
+            "key" => ["sometimes", "string"],
+        ]);
+
+        $file = $request->file("file");
+
+        try {
+            Storage::disk("public")->makeDirectory("preferences");
+            $path = $this->storeImage($file, $key);
+            $url = "/storage/{$path}";
+
+            return response()->json([
+                "message" => "Image uploaded successfully.",
+                "path" => $path,
+                "url" => $url,
+            ], Response::HTTP_OK);
+        } catch (\Throwable $e) {
+            return response()->json([
+                "message" => "Failed to upload image: " . $e->getMessage(),
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
     }
 
     public function delete(Request $request)
@@ -313,6 +361,167 @@ class PreferenceController extends Controller
     }
 
     /**
+     * Automatically extracts and saves any base64 images into storage,
+     * returning the updated value with public /storage/ URL paths.
+     */
+    private function processBase64Images(mixed $value, string $keyPrefix): mixed
+    {
+        if (is_string($value)) {
+            if (preg_match('/^data:image\/([a-zA-Z0-9\+\-\.]+);base64,(.+)$/s', $value, $matches)) {
+                return $this->saveBase64ToStorage($matches[1], $matches[2], $keyPrefix);
+            }
+
+            $decoded = json_decode($value, true);
+            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                $modified = false;
+                $decoded = $this->walkAndReplaceBase64($decoded, $keyPrefix, $modified);
+                if ($modified) {
+                    return json_encode($decoded);
+                }
+            }
+        } elseif (is_array($value)) {
+            $modified = false;
+            return $this->walkAndReplaceBase64($value, $keyPrefix, $modified);
+        }
+
+        return $value;
+    }
+
+    private function walkAndReplaceBase64(array $arr, string $keyPrefix, bool &$modified): array
+    {
+        foreach ($arr as $k => $v) {
+            if (is_string($v) && preg_match('/^data:image\/([a-zA-Z0-9\+\-\.]+);base64,(.+)$/s', $v, $matches)) {
+                $fieldKey = is_string($k) ? "{$keyPrefix}_{$k}" : $keyPrefix;
+                $arr[$k] = $this->saveBase64ToStorage($matches[1], $matches[2], $fieldKey);
+                $modified = true;
+            } elseif (is_array($v)) {
+                $arr[$k] = $this->walkAndReplaceBase64($v, "{$keyPrefix}_{$k}", $modified);
+            }
+        }
+        return $arr;
+    }
+
+    private function saveBase64ToStorage(string $mimeSubtype, string $base64Data, string $key): string
+    {
+        $binary = base64_decode(preg_replace('/\s+/', '', $base64Data), true);
+        if ($binary === false) {
+            return "data:image/{$mimeSubtype};base64,{$base64Data}";
+        }
+
+        $extension = match (strtolower($mimeSubtype)) {
+            'x-icon', 'vnd.microsoft.icon', 'ico' => 'ico',
+            'png' => 'png',
+            'jpeg', 'jpg' => 'jpg',
+            'webp' => 'webp',
+            'svg', 'svg+xml' => 'svg',
+            default => 'png',
+        };
+
+        $name = (Str::slug($key) ?: 'image') . '-' . Str::lower(Str::random(12));
+
+        if ($this->shouldConvertToWebp($key) && $extension !== 'ico' && $extension !== 'svg') {
+            $webp = $this->convertBytesToWebp($binary);
+            if ($webp !== null) {
+                $path = "preferences/{$name}.webp";
+                Storage::disk('public')->put($path, $webp);
+                return "/storage/{$path}";
+            }
+        }
+
+        $path = "preferences/{$name}.{$extension}";
+
+        Storage::disk('public')->put($path, $binary);
+
+        return "/storage/{$path}";
+    }
+
+    /**
+     * Synchronizes grouped preference sections with individual flat keys
+     * so queries by both formats stay consistent.
+     */
+    private function syncRelatedPreferences(string $key, mixed $value): void
+    {
+        try {
+            if ($key === 'warna') {
+                $data = is_array($value) ? $value : json_decode((string) $value, true);
+                if (is_array($data)) {
+                    if (isset($data['primary'])) {
+                        Preference::updateOrCreate(['key' => 'warna_primary'], ['value' => $data['primary'], 'type' => 'text']);
+                    }
+                    if (isset($data['secondary'])) {
+                        Preference::updateOrCreate(['key' => 'warna_secondary'], ['value' => $data['secondary'], 'type' => 'text']);
+                    }
+                    if (isset($data['textColor'])) {
+                        Preference::updateOrCreate(['key' => 'warna_textColor'], ['value' => $data['textColor'], 'type' => 'text']);
+                    }
+                    if (isset($data['bgColor'])) {
+                        Preference::updateOrCreate(['key' => 'warna_bgColor'], ['value' => $data['bgColor'], 'type' => 'text']);
+                    }
+                }
+            } elseif ($key === 'identitas') {
+                $data = is_array($value) ? $value : json_decode((string) $value, true);
+                if (is_array($data)) {
+                    if (isset($data['appName'])) {
+                        Preference::updateOrCreate(['key' => 'identitas_appName'], ['value' => $data['appName'], 'type' => 'text']);
+                    }
+                    if (isset($data['logoUrl'])) {
+                        Preference::updateOrCreate(['key' => 'identitas_logoUrl'], ['value' => $data['logoUrl'], 'type' => 'text']);
+                    }
+                    if (isset($data['faviconUrl'])) {
+                        Preference::updateOrCreate(['key' => 'identitas_faviconUrl'], ['value' => $data['faviconUrl'], 'type' => 'text']);
+                    }
+                }
+            } elseif ($key === 'banner') {
+                $data = is_array($value) ? $value : json_decode((string) $value, true);
+                if (is_array($data)) {
+                    if (isset($data['title'])) {
+                        Preference::updateOrCreate(['key' => 'banner_title'], ['value' => $data['title'], 'type' => 'text']);
+                    }
+                    if (isset($data['description'])) {
+                        Preference::updateOrCreate(['key' => 'banner_description'], ['value' => $data['description'], 'type' => 'text']);
+                    }
+                    if (isset($data['ctaText'])) {
+                        Preference::updateOrCreate(['key' => 'banner_ctaText'], ['value' => $data['ctaText'], 'type' => 'text']);
+                    }
+                    if (isset($data['ctaLink'])) {
+                        Preference::updateOrCreate(['key' => 'banner_ctaLink'], ['value' => $data['ctaLink'], 'type' => 'text']);
+                    }
+                    if (isset($data['imageUrl'])) {
+                        Preference::updateOrCreate(['key' => 'banner_imageUrl'], ['value' => $data['imageUrl'], 'type' => 'text']);
+                    }
+                    if (isset($data['isEnabled'])) {
+                        Preference::updateOrCreate(['key' => 'banner_isEnabled'], ['value' => $data['isEnabled'] ? '1' : '0', 'type' => 'text']);
+                    }
+                }
+            } elseif ($key === 'footer') {
+                $data = is_array($value) ? $value : json_decode((string) $value, true);
+                if (is_array($data)) {
+                    foreach (['title', 'description', 'address', 'phone', 'email', 'copyright'] as $f) {
+                        if (isset($data[$f])) {
+                            Preference::updateOrCreate(['key' => "footer_{$f}"], ['value' => $data[$f], 'type' => 'text']);
+                        }
+                    }
+                }
+            } elseif ($key === 'metadata') {
+                $data = is_array($value) ? $value : json_decode((string) $value, true);
+                if (is_array($data)) {
+                    if (isset($data['title'])) {
+                        Preference::updateOrCreate(['key' => 'metadata_metaTitle'], ['value' => $data['title'], 'type' => 'text']);
+                    }
+                    if (isset($data['description'])) {
+                        Preference::updateOrCreate(['key' => 'metadata_metaDescription'], ['value' => $data['description'], 'type' => 'text']);
+                    }
+                    if (isset($data['keywords'])) {
+                        Preference::updateOrCreate(['key' => 'metadata_keywords'], ['value' => $data['keywords'], 'type' => 'text']);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Keep going even if sync fails
+        }
+    }
+
+    /**
      * @return array<int, string>
      */
     private function imageRules(string $key): array
@@ -320,27 +529,64 @@ class PreferenceController extends Controller
         $key = strtolower($key);
 
         if (str_contains($key, "favicon")) {
-            return ["mimes:ico,png", "max:512"];
+            return ["mimes:ico,png,svg", "max:1024"];
         }
 
         if (str_contains($key, "logo")) {
-            return ["mimes:png,jpg,jpeg", "max:2048"];
+            return ["mimes:png,jpg,jpeg,svg,webp", "max:5120"];
         }
 
         if (
             str_contains($key, "home") ||
+            str_contains($key, "banner") ||
             str_contains($key, "photo") ||
             str_contains($key, "foto")
         ) {
-            return ["mimes:jpg,jpeg,png", "max:5120"];
+            return ["mimes:jpg,jpeg,png,webp", "max:10240"];
         }
 
-        return ["mimes:png,jpg,jpeg,webp", "max:5120"];
+        return ["mimes:png,jpg,jpeg,webp,svg,ico", "max:10240"];
     }
 
     private function shouldConvertToWebp(string $key): bool
     {
-        return !str_contains(strtolower($key), "favicon");
+        $k = strtolower($key);
+        return !str_contains($k, "favicon") && !str_contains($k, "svg");
+    }
+
+    /**
+     * Converts image bytes (JPEG, PNG, GIF, BMP, etc.) directly to WebP using native PHP GD.
+     * Preserves palette colors and alpha transparency.
+     */
+    private function convertBytesToWebp(string $bytes): ?string
+    {
+        if (!function_exists('imagewebp') || !function_exists('imagecreatefromstring') || empty($bytes)) {
+            return null;
+        }
+
+        try {
+            $img = @imagecreatefromstring($bytes);
+            if (!$img) {
+                return null;
+            }
+
+            imagepalettetotruecolor($img);
+            imagealphablending($img, true);
+            imagesavealpha($img, true);
+
+            ob_start();
+            $success = @imagewebp($img, null, 80);
+            $webpBytes = ob_get_clean();
+            imagedestroy($img);
+
+            if ($success && $webpBytes && strlen($webpBytes) > 0) {
+                return $webpBytes;
+            }
+        } catch (\Throwable $e) {
+            // GD conversion error handled gracefully
+        }
+
+        return null;
     }
 
     private function storeImage(UploadedFile $file, string $key): string
@@ -352,7 +598,7 @@ class PreferenceController extends Controller
             Str::lower(Str::random(12));
 
         if (!$this->shouldConvertToWebp($key)) {
-            $extension = $file->extension() ?: "bin";
+            $extension = $file->getClientOriginalExtension() ?: ($file->extension() ?: "bin");
             $path = "preferences/{$name}.{$extension}";
 
             $disk->put($path, $file->getContent());
@@ -360,7 +606,15 @@ class PreferenceController extends Controller
             return $path;
         }
 
-        // Try WebP conversion via ImageMagick if available
+        // 1. Native PHP GD WebP conversion (fast, reliable, cross-platform)
+        $webpData = $this->convertBytesToWebp($file->getContent());
+        if ($webpData !== null) {
+            $path = "preferences/{$name}.webp";
+            $disk->put($path, $webpData);
+            return $path;
+        }
+
+        // 2. Try WebP conversion via ImageMagick CLI if available
         $temporary = tempnam(sys_get_temp_dir(), "preference_");
         $output = $temporary . ".webp";
 
@@ -389,8 +643,8 @@ class PreferenceController extends Controller
             @unlink($output);
         }
 
-        // Graceful fallback to original file format
-        $extension = $file->extension() ?: "bin";
+        // 3. Graceful fallback to original file format
+        $extension = $file->getClientOriginalExtension() ?: ($file->extension() ?: "png");
         $path = "preferences/{$name}.{$extension}";
         $disk->put($path, $file->getContent());
 
@@ -403,16 +657,17 @@ class PreferenceController extends Controller
             return;
         }
 
-        if (Str::startsWith($value, ["http://", "https://", "/"])) {
+        if (Str::startsWith($value, ["http://", "https://"])) {
             return;
         }
 
-        Storage::disk("public")->delete($value);
+        $cleanPath = Str::startsWith($value, "/storage/") ? Str::replaceFirst("/storage/", "", $value) : $value;
+        Storage::disk("public")->delete($cleanPath);
     }
 
     private function hasInvalidUpload(Request $request): bool
     {
-        $file = $request->file("value");
+        $file = $request->file("value") ?? $request->file("file");
 
         return $file instanceof UploadedFile && !$file->isValid();
     }

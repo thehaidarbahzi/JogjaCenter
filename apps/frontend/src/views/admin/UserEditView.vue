@@ -28,7 +28,7 @@ onMounted(async () => {
       const found = users.find((u) => String(u.id) === String(userId))
       if (found) {
         form.value.name = found.name
-        form.value.username = found.name.toLowerCase().replace(/\s+/g, '.')
+        form.value.username = (found as any).username || found.name.toLowerCase().replace(/\s+/g, '.')
         form.value.email = found.email
         form.value.role = found.role.toLowerCase().includes('super')
           ? 'Superadmin'
@@ -56,6 +56,7 @@ async function handleSave() {
   try {
     await userService.updateUser(userId, {
       fullname: form.value.name.trim(),
+      username: form.value.username ? form.value.username.trim() : undefined,
       email: form.value.email.trim(),
       role: form.value.role,
     })
@@ -141,6 +142,7 @@ async function handleSave() {
               v-model="form.name"
               type="text"
               required
+              maxlength="100"
               placeholder="Ayu Prameswari"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
@@ -154,6 +156,8 @@ async function handleSave() {
             <input
               v-model="form.username"
               type="text"
+              minlength="5"
+              maxlength="30"
               placeholder="Masukkan username"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />
@@ -171,6 +175,7 @@ async function handleSave() {
               v-model="form.email"
               type="email"
               required
+              maxlength="255"
               placeholder="ayu.prameswari@jogjakota.go.id"
               class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
             />

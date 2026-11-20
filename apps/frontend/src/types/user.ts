@@ -23,6 +23,7 @@ export interface InviteUserPayload {
 export interface EditUserPayload {
     name?: string
     fullname?: string
+    username?: string
     email?: string
     role?: string
     role_id?: number | string

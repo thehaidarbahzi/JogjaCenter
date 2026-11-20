@@ -32,6 +32,24 @@ export const preferenceService = {
         return response.data
     },
 
+    async upload(file: File, key?: string): Promise<{ message: string; url: string; path: string }> {
+        const formData = new FormData()
+        formData.append('file', file)
+        if (key) {
+            formData.append('key', key)
+        }
+        const response = await apiClient.post<{ message: string; url: string; path: string }>(
+            '/app/setting/preference/upload',
+            formData,
+            {
+                headers: {
+                    'Content-Type': 'multipart/form-data',
+                },
+            }
+        )
+        return response.data
+    },
+
     async delete(id: string | number): Promise<{ message: string }> {
         const response = await apiClient.delete<{ message: string }>('/app/setting/preference', {
             data: { id: String(id) },
