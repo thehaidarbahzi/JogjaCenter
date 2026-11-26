@@ -9,11 +9,11 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
 } from 'lucide-vue-next'
 import { userService } from '@/services/userServices'
 import { useAuth } from '@/composables/useAuth'
 import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 
 const router = useRouter()
 const { hasPermission } = useAuth()
@@ -297,18 +297,11 @@ async function handleResendInvite(email: string, roleName?: string) {
       <!-- Role Filter Dropdown -->
       <div class="flex flex-col gap-[4px] items-start w-full sm:w-[176px]">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Role</label>
-        <div class="relative w-full">
-          <select
-            v-model="selectedRole"
-            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] leading-[22px] text-[#475569] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-          >
-            <option value="Semua role">Semua role</option>
-            <option value="Super Admin">Super Admin</option>
-            <option value="Admin">Admin</option>
-            <option value="User">User</option>
-          </select>
-          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="selectedRole"
+          aria-label="Filter Role"
+          :options="['Semua role', 'Super Admin', 'Admin', 'User']"
+        />
       </div>
 
       <!-- Invite User Button -->
@@ -419,7 +412,7 @@ async function handleResendInvite(email: string, roleName?: string) {
                 v-if="hasPermission('user', 'hapus')"
                 type="button"
                 @click="handleDeleteUser(user)"
-                class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
+                class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] transition cursor-pointer"
                 title="Hapus User"
               >
                 <Trash2 class="size-[16px]" />

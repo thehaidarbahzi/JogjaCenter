@@ -5,7 +5,6 @@ import {
   LayoutDashboard,
   Globe2,
   CalendarClock,
-  ChevronDown,
   Pencil,
   Trash2,
   ChevronLeft,
@@ -15,6 +14,7 @@ import {
 import { dashboardContentService } from '@/services/dashboardContentService'
 import { menuService } from '@/services/menuService'
 import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
@@ -255,18 +255,11 @@ async function confirmDeleteDashboard() {
       <!-- Publikasi Filter -->
       <div class="flex flex-col gap-[4px] items-start w-full sm:w-[176px]">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Publikasi</label>
-        <div class="relative bg-white border border-[#e2e8f0] flex h-[48px] items-center px-[16px] rounded-[8px] w-full">
-          <select
-            v-model="selectedPublikasi"
-            class="w-full bg-transparent font-normal text-[14px] leading-[22px] text-[#475569] focus:outline-none appearance-none cursor-pointer pr-6"
-          >
-            <option>Semua publikasi</option>
-            <option>Public</option>
-            <option>Private</option>
-            <option>Draft</option>
-          </select>
-          <ChevronDown class="size-[16px] text-slate-400 absolute right-4 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="selectedPublikasi"
+          aria-label="Filter Publikasi"
+          :options="['Semua publikasi', 'Public', 'Private', 'Draft']"
+        />
       </div>
 
       <!-- Add Action Button (Figma 353:52438: Primary Button) -->
@@ -282,110 +275,114 @@ async function confirmDeleteDashboard() {
 
     <!-- Dashboards Table Card (Figma 1:6649) -->
     <div class="bg-white border border-[#e2e8f0] flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] w-full">
-      <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
-      <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase tracking-wider w-full select-none">
-        <span class="w-[40px] shrink-0">ID</span>
-        <span class="w-[270px] shrink-0">DASHBOARD</span>
-        <span class="w-[130px] shrink-0">KATEGORI</span>
-        <span class="w-[140px] shrink-0">SUMBER DATA</span>
-        <span class="w-[110px] shrink-0">PUBLIKASI</span>
-        <span class="w-[110px] shrink-0">CREATED AT</span>
-        <span class="w-[110px] shrink-0">UPDATED AT</span>
-        <span class="w-[88px] text-center shrink-0">AKSI</span>
-      </div>
-
-      <!-- Table Body -->
-      <div class="w-full divide-y divide-[#e2e8f0]">
-        <div v-if="isLoading" class="h-[64px] flex items-center justify-center text-slate-500 text-xs w-full">
-          Memuat data dashboard...
-        </div>
-        <div v-else-if="filteredDashboards.length === 0" class="h-[64px] flex items-center justify-center text-slate-500 text-xs w-full">
-          Tidak ada dashboard yang cocok dengan pencarian.
-        </div>
-        <div
-          v-else
-          v-for="dash in paginatedDashboards"
-          :key="dash.id"
-          class="flex h-[64px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
-        >
-          <!-- ID -->
-          <span class="w-[40px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0">
-            {{ dash.id }}
-          </span>
-
-          <!-- DASHBOARD -->
-          <span class="w-[270px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0 truncate pr-3">
-            {{ dash.title }}
-          </span>
-
-          <!-- KATEGORI -->
-          <span class="w-[130px] font-normal text-[14px] leading-[22px] text-[#475569] shrink-0 truncate pr-2">
-            {{ dash.kategori }}
-          </span>
-
-          <!-- SUMBER DATA -->
-          <span class="w-[140px] font-normal text-[12px] leading-[18px] text-[#2952cc] shrink-0 truncate pr-2">
-            {{ dash.sumberData }}
-          </span>
-
-          <!-- PUBLIKASI (Badges with dot) -->
-          <div class="w-[110px] shrink-0">
-            <!-- Public Badge -->
-            <div
-              v-if="dash.publikasi === 'Public'"
-              class="bg-[#dcfce7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
-            >
-              <span class="size-[6px] rounded-full bg-[#15803d]"></span>
-              <span class="font-normal text-[12px] leading-[18px] text-[#15803d]">Public</span>
-            </div>
-            <!-- Private Badge -->
-            <div
-              v-else-if="dash.publikasi === 'Private'"
-              class="bg-[#eaf0ff] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
-            >
-              <span class="size-[6px] rounded-full bg-[#2952cc]"></span>
-              <span class="font-normal text-[12px] leading-[18px] text-[#2952cc]">Private</span>
-            </div>
-            <!-- Draft Badge -->
-            <div
-              v-else
-              class="bg-[#fef3c7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
-            >
-              <span class="size-[6px] rounded-full bg-[#a16207]"></span>
-              <span class="font-normal text-[12px] leading-[18px] text-[#a16207]">Draft</span>
-            </div>
+      <div class="w-full overflow-x-auto">
+        <div class="min-w-[1040px]">
+          <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
+          <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase tracking-wider w-full select-none">
+            <span class="w-[40px] shrink-0">ID</span>
+            <span class="w-[270px] shrink-0">DASHBOARD</span>
+            <span class="w-[130px] shrink-0">KATEGORI</span>
+            <span class="w-[140px] shrink-0">SUMBER DATA</span>
+            <span class="w-[110px] shrink-0">PUBLIKASI</span>
+            <span class="w-[110px] shrink-0">CREATED AT</span>
+            <span class="w-[110px] shrink-0">UPDATED AT</span>
+            <span class="w-[88px] text-center shrink-0">AKSI</span>
           </div>
 
-          <!-- CREATED AT -->
-          <span class="w-[110px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
-            {{ dash.createdAt }}
-          </span>
-
-          <!-- UPDATED AT -->
-          <span class="w-[110px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
-            {{ dash.updatedAt }}
-          </span>
-
-          <!-- AKSI (34px buttons with Pencil and Trash2) -->
-          <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
-            <button
-              v-if="hasPermission('dashboard', 'ubah')"
-              type="button"
-              @click="handleGoToEdit(dash.id)"
-              class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
-              title="Edit"
+          <!-- Table Body -->
+          <div class="w-full divide-y divide-[#e2e8f0]">
+            <div v-if="isLoading" class="h-[64px] flex items-center justify-center text-slate-500 text-xs w-full">
+              Memuat data dashboard...
+            </div>
+            <div v-else-if="filteredDashboards.length === 0" class="h-[64px] flex items-center justify-center text-slate-500 text-xs w-full">
+              Tidak ada dashboard yang cocok dengan pencarian.
+            </div>
+            <div
+              v-else
+              v-for="dash in paginatedDashboards"
+              :key="dash.id"
+              class="flex h-[64px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
             >
-              <Pencil class="size-[16px]" />
-            </button>
-            <button
-              v-if="hasPermission('dashboard', 'hapus')"
-              type="button"
-              @click="handleDeleteDashboard(dash.id, dash.title)"
-              class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition cursor-pointer"
-              title="Delete"
-            >
-              <Trash2 class="size-[16px]" />
-            </button>
+              <!-- ID -->
+              <span class="w-[40px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0">
+                {{ dash.id }}
+              </span>
+
+              <!-- DASHBOARD -->
+              <span class="w-[270px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0 truncate pr-3">
+                {{ dash.title }}
+              </span>
+
+              <!-- KATEGORI -->
+              <span class="w-[130px] font-normal text-[14px] leading-[22px] text-[#475569] shrink-0 truncate pr-2">
+                {{ dash.kategori }}
+              </span>
+
+              <!-- SUMBER DATA -->
+              <span class="w-[140px] font-normal text-[12px] leading-[18px] text-[#2952cc] shrink-0 truncate pr-2">
+                {{ dash.sumberData }}
+              </span>
+
+              <!-- PUBLIKASI (Badges with dot) -->
+              <div class="w-[110px] shrink-0">
+                <!-- Public Badge -->
+                <div
+                  v-if="dash.publikasi === 'Public'"
+                  class="bg-[#dcfce7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+                >
+                  <span class="size-[6px] rounded-full bg-[#15803d]"></span>
+                  <span class="font-normal text-[12px] leading-[18px] text-[#15803d]">Public</span>
+                </div>
+                <!-- Private Badge -->
+                <div
+                  v-else-if="dash.publikasi === 'Private'"
+                  class="bg-[#eaf0ff] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+                >
+                  <span class="size-[6px] rounded-full bg-[#2952cc]"></span>
+                  <span class="font-normal text-[12px] leading-[18px] text-[#2952cc]">Private</span>
+                </div>
+                <!-- Draft Badge -->
+                <div
+                  v-else
+                  class="bg-[#fef3c7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+                >
+                  <span class="size-[6px] rounded-full bg-[#a16207]"></span>
+                  <span class="font-normal text-[12px] leading-[18px] text-[#a16207]">Draft</span>
+                </div>
+              </div>
+
+              <!-- CREATED AT -->
+              <span class="w-[110px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+                {{ dash.createdAt }}
+              </span>
+
+              <!-- UPDATED AT -->
+              <span class="w-[110px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+                {{ dash.updatedAt }}
+              </span>
+
+              <!-- AKSI (34px buttons with Pencil and Trash2) -->
+              <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
+                <button
+                  v-if="hasPermission('dashboard', 'ubah')"
+                  type="button"
+                  @click="handleGoToEdit(dash.id)"
+                  class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
+                  title="Edit"
+                >
+                  <Pencil class="size-[16px]" />
+                </button>
+                <button
+                  v-if="hasPermission('dashboard', 'hapus')"
+                  type="button"
+                  @click="handleDeleteDashboard(dash.id, dash.title)"
+                  class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] transition cursor-pointer"
+                  title="Delete"
+                >
+                  <Trash2 class="size-[16px]" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

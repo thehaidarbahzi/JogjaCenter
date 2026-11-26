@@ -3,13 +3,13 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   UserPlus,
-  ChevronDown,
   MailCheck,
   CheckCircle2,
   AlertCircle,
   Copy,
   ExternalLink,
 } from 'lucide-vue-next'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { userService } from '@/services/userServices'
 
 const router = useRouter()
@@ -184,19 +184,16 @@ function copyActivationLink() {
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
           Role
         </label>
-        <div class="relative w-full">
-          <select
-            v-model="role"
-            required
-            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer invalid:text-[#475569]"
-          >
-            <option value="" disabled selected>Pilih role pengguna</option>
-            <option value="Superadmin">Super Admin</option>
-            <option value="Admin">Admin</option>
-            <option value="User">User</option>
-          </select>
-          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="role"
+          aria-label="Role"
+          placeholder="Pilih role pengguna"
+          :options="[
+            { label: 'Super Admin', value: 'Superadmin' },
+            { label: 'Admin', value: 'Admin' },
+            { label: 'User', value: 'User' },
+          ]"
+        />
       </div>
 
       <!-- Active status notice (Figma: Active status) -->

@@ -3,9 +3,9 @@ import { ref, computed, watch, onMounted } from 'vue'
 import {
   ShieldAlert,
   Info,
-  ChevronDown,
   Check,
 } from 'lucide-vue-next'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { userService } from '@/services/userServices'
 import { preferenceService } from '@/services/preferenceService'
 import { refreshAuthPermissions } from '@/composables/useAuth'
@@ -437,43 +437,33 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
       <!-- Subject selection -->
       <div class="flex flex-col gap-[8px] w-full">
         <!-- Selection card container -->
-        <div class="w-full h-[104px] p-4 bg-white border border-[#e2e8f0] rounded-[12px] flex items-center">
+        <div class="w-full min-h-[104px] p-4 bg-white border border-[#e2e8f0] rounded-[12px] flex items-center">
           <!-- Role selection (By Role) -->
-          <div v-if="basis === 'role'" class="w-[280px] flex flex-col gap-[4px]">
+          <div v-if="basis === 'role'" class="w-full max-w-[280px] flex flex-col gap-[4px]">
             <label class="text-[14px] font-medium leading-[20px] text-[#0f172a]">
               Pilih role
             </label>
-            <div class="relative w-[280px]">
-              <select
-                v-model="selectedRoleId"
-                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-4 pr-10 text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition cursor-pointer"
-              >
-                <option v-for="r in roles" :key="r.id" :value="r.id">
-                  {{ r.name }}
-                </option>
-              </select>
-              <ChevronDown class="size-4 text-[#64748b] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <BaseSelect
+              v-model="selectedRoleId"
+              aria-label="Pilih role"
+              :options="roles.map((r) => ({ label: r.name, value: r.id }))"
+            />
           </div>
 
           <!-- User selection (By User) -->
-          <div v-else class="w-[280px] flex flex-col gap-[4px]">
+          <div v-else class="w-full max-w-[280px] flex flex-col gap-[4px]">
             <label class="text-[14px] font-medium leading-[20px] text-[#0f172a]">
               Pilih user
             </label>
-            <div class="relative w-[280px]">
-              <select
-                v-model="selectedUserId"
-                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-4 pr-10 text-[14px] leading-[22px] focus:border-[#2952cc] focus:outline-none transition cursor-pointer"
-                :class="selectedUserId ? 'text-[#0f172a]' : 'text-[#64748b]'"
-              >
-                <option :value="null">Pilih user</option>
-                <option v-for="u in users" :key="u.id" :value="u.id">
-                  {{ u.name }}
-                </option>
-              </select>
-              <ChevronDown class="size-4 text-[#64748b] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <BaseSelect
+              v-model="selectedUserId"
+              aria-label="Pilih user"
+              placeholder="Pilih user"
+              :options="[
+                { label: 'Pilih user', value: null },
+                ...users.map((u) => ({ label: u.name, value: u.id })),
+              ]"
+            />
           </div>
         </div>
 
@@ -546,127 +536,131 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
         </span>
       </div>
 
-      <!-- Matrix header -->
-      <div class="h-[44px] px-4 bg-[#f1f5f9] border-y border-[#e2e8f0] flex items-center gap-2 text-[12px] font-normal text-[#475569]">
-        <div class="w-[290px] shrink-0">
-          MODUL
-        </div>
-        <div class="flex-1 sm:w-[196px]">
-          LIHAT
-        </div>
-        <div class="flex-1 sm:w-[196px]">
-          BUAT
-        </div>
-        <div class="flex-1 sm:w-[196px]">
-          UBAH
-        </div>
-        <div class="flex-1 sm:w-[196px]">
-          HAPUS
-        </div>
-      </div>
-
-      <!-- Permission rows -->
-      <div class="divide-y divide-[#e2e8f0]">
-        <div
-          v-for="item in currentMatrix"
-          :key="item.key"
-          class="h-[60px] px-4 flex items-center gap-2 hover:bg-[#f8fafc]/50 transition"
-        >
-          <!-- Module name and note -->
-          <div class="w-[290px] shrink-0 flex flex-col justify-center gap-0.5">
-            <span class="text-[14px] font-medium leading-[20px] text-[#0f172a]">
-              {{ item.name }}
-            </span>
-            <span class="text-[12px] font-normal leading-[18px] text-[#64748b]">
-              {{ item.note }}
-            </span>
+      <div class="w-full overflow-x-auto">
+        <div class="min-w-[820px]">
+          <!-- Matrix header -->
+          <div class="h-[44px] px-4 bg-[#f1f5f9] border-y border-[#e2e8f0] flex items-center gap-2 text-[12px] font-normal text-[#475569]">
+            <div class="w-[290px] shrink-0">
+              MODUL
+            </div>
+            <div class="flex-1 min-w-[120px] sm:w-[196px]">
+              LIHAT
+            </div>
+            <div class="flex-1 min-w-[120px] sm:w-[196px]">
+              BUAT
+            </div>
+            <div class="flex-1 min-w-[120px] sm:w-[196px]">
+              UBAH
+            </div>
+            <div class="flex-1 min-w-[120px] sm:w-[196px]">
+              HAPUS
+            </div>
           </div>
 
-          <!-- LIHAT -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
-            <button
-              type="button"
-              @click="togglePermission(item, 'lihat')"
-              class="inline-flex items-center gap-2 cursor-pointer select-none group"
+          <!-- Permission rows -->
+          <div class="divide-y divide-[#e2e8f0]">
+            <div
+              v-for="item in currentMatrix"
+              :key="item.key"
+              class="h-[60px] px-4 flex items-center gap-2 hover:bg-[#f8fafc]/50 transition"
             >
-              <div
-                :class="[
-                  'size-5 rounded-[4px] flex items-center justify-center transition border',
-                  item.lihat
-                    ? 'bg-[#2952cc] border-[#2952cc] text-white'
-                    : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
-                ]"
-              >
-                <Check v-if="item.lihat" class="size-3.5 stroke-[2.5]" />
+              <!-- Module name and note -->
+              <div class="w-[290px] shrink-0 flex flex-col justify-center gap-0.5">
+                <span class="text-[14px] font-medium leading-[20px] text-[#0f172a]">
+                  {{ item.name }}
+                </span>
+                <span class="text-[12px] font-normal leading-[18px] text-[#64748b]">
+                  {{ item.note }}
+                </span>
               </div>
-              <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
-            </button>
-          </div>
 
-          <!-- BUAT -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
-            <button
-              v-if="item.hasBuat !== false"
-              type="button"
-              @click="togglePermission(item, 'buat')"
-              class="inline-flex items-center gap-2 cursor-pointer select-none group"
-            >
-              <div
-                :class="[
-                  'size-5 rounded-[4px] flex items-center justify-center transition border',
-                  item.buat
-                    ? 'bg-[#2952cc] border-[#2952cc] text-white'
-                    : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
-                ]"
-              >
-                <Check v-if="item.buat" class="size-3.5 stroke-[2.5]" />
+              <!-- LIHAT -->
+              <div class="flex-1 min-w-[120px] sm:w-[196px] flex items-center justify-start">
+                <button
+                  type="button"
+                  @click="togglePermission(item, 'lihat')"
+                  class="inline-flex items-center gap-2 cursor-pointer select-none group"
+                >
+                  <div
+                    :class="[
+                      'size-5 rounded-[4px] flex items-center justify-center transition border',
+                      item.lihat
+                        ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                        : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
+                    ]"
+                  >
+                    <Check v-if="item.lihat" class="size-3.5 stroke-[2.5]" />
+                  </div>
+                  <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
+                </button>
               </div>
-              <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
-            </button>
-          </div>
 
-          <!-- UBAH -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
-            <button
-              v-if="item.hasUbah !== false"
-              type="button"
-              @click="togglePermission(item, 'ubah')"
-              class="inline-flex items-center gap-2 cursor-pointer select-none group"
-            >
-              <div
-                :class="[
-                  'size-5 rounded-[4px] flex items-center justify-center transition border',
-                  item.ubah
-                    ? 'bg-[#2952cc] border-[#2952cc] text-white'
-                    : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
-                ]"
-              >
-                <Check v-if="item.ubah" class="size-3.5 stroke-[2.5]" />
+              <!-- BUAT -->
+              <div class="flex-1 min-w-[120px] sm:w-[196px] flex items-center justify-start">
+                <button
+                  v-if="item.hasBuat !== false"
+                  type="button"
+                  @click="togglePermission(item, 'buat')"
+                  class="inline-flex items-center gap-2 cursor-pointer select-none group"
+                >
+                  <div
+                    :class="[
+                      'size-5 rounded-[4px] flex items-center justify-center transition border',
+                      item.buat
+                        ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                        : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
+                    ]"
+                  >
+                    <Check v-if="item.buat" class="size-3.5 stroke-[2.5]" />
+                  </div>
+                  <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
+                </button>
               </div>
-              <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
-            </button>
-          </div>
 
-          <!-- HAPUS -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
-            <button
-              v-if="item.hasHapus !== false"
-              type="button"
-              @click="togglePermission(item, 'hapus')"
-              class="inline-flex items-center gap-2 cursor-pointer select-none group"
-            >
-              <div
-                :class="[
-                  'size-5 rounded-[4px] flex items-center justify-center transition border',
-                  item.hapus
-                    ? 'bg-[#2952cc] border-[#2952cc] text-white'
-                    : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
-                ]"
-              >
-                <Check v-if="item.hapus" class="size-3.5 stroke-[2.5]" />
+              <!-- UBAH -->
+              <div class="flex-1 min-w-[120px] sm:w-[196px] flex items-center justify-start">
+                <button
+                  v-if="item.hasUbah !== false"
+                  type="button"
+                  @click="togglePermission(item, 'ubah')"
+                  class="inline-flex items-center gap-2 cursor-pointer select-none group"
+                >
+                  <div
+                    :class="[
+                      'size-5 rounded-[4px] flex items-center justify-center transition border',
+                      item.ubah
+                        ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                        : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
+                    ]"
+                  >
+                    <Check v-if="item.ubah" class="size-3.5 stroke-[2.5]" />
+                  </div>
+                  <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
+                </button>
               </div>
-              <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
-            </button>
+
+              <!-- HAPUS -->
+              <div class="flex-1 min-w-[120px] sm:w-[196px] flex items-center justify-start">
+                <button
+                  v-if="item.hasHapus !== false"
+                  type="button"
+                  @click="togglePermission(item, 'hapus')"
+                  class="inline-flex items-center gap-2 cursor-pointer select-none group"
+                >
+                  <div
+                    :class="[
+                      'size-5 rounded-[4px] flex items-center justify-center transition border',
+                      item.hapus
+                        ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                        : 'bg-white border-[#e2e8f0] group-hover:border-slate-400',
+                    ]"
+                  >
+                    <Check v-if="item.hapus" class="size-3.5 stroke-[2.5]" />
+                  </div>
+                  <span class="text-[14px] leading-[22px] text-[#0f172a]">Aktif</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

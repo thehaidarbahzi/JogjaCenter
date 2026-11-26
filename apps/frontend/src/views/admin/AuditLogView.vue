@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue'
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ArrowUpRight,
   RotateCw,
 } from 'lucide-vue-next'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { activityLogService, type ActivityLogFilter, type ActivityLogItem } from '@/services/activityLogService'
 
 export interface LogItem {
@@ -309,57 +309,33 @@ function closeDetail() {
         </div>
 
         <!-- Role: Hanya 3 role (Superadmin, Admin, User) -->
-        <div class="w-[170px]">
+        <div class="w-full sm:w-[170px]">
           <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Role</label>
-          <div class="relative">
-            <select
-                v-model="selectedRole"
-                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-            >
-              <option value="Semua role">Semua role</option>
-              <option value="Superadmin">Superadmin</option>
-              <option value="Admin">Admin</option>
-              <option value="User">User</option>
-            </select>
-            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-[16px] pointer-events-none" />
-          </div>
+          <BaseSelect
+            v-model="selectedRole"
+            aria-label="Filter Role"
+            :options="['Semua role', 'Superadmin', 'Admin', 'User']"
+          />
         </div>
 
         <!-- Modul -->
-        <div class="w-[170px]">
+        <div class="w-full sm:w-[170px]">
           <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Modul</label>
-          <div class="relative">
-            <select
-                v-model="selectedModule"
-                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-            >
-              <option value="Semua modul">Semua modul</option>
-              <option value="Dashboard">Dashboard</option>
-              <option value="Superset">Superset</option>
-              <option value="Hak Akses">Hak Akses</option>
-              <option value="Preferensi">Preferensi</option>
-              <option value="Pengguna">Pengguna</option>
-            </select>
-            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-[16px] pointer-events-none" />
-          </div>
+          <BaseSelect
+            v-model="selectedModule"
+            aria-label="Filter Modul"
+            :options="['Semua modul', 'Dashboard', 'Superset', 'Hak Akses', 'Preferensi', 'Pengguna']"
+          />
         </div>
 
         <!-- Rentang tanggal -->
-        <div class="w-[282px] max-w-full">
+        <div class="w-full sm:w-[282px]">
           <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Rentang tanggal</label>
-          <div class="relative">
-            <select
-                v-model="selectedDateRange"
-                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-            >
-              <option value="Semua tanggal">Semua tanggal</option>
-              <option value="Hari Ini">Hari Ini</option>
-              <option value="7 Hari Terakhir">7 Hari Terakhir</option>
-              <option value="30 Hari Terakhir">30 Hari Terakhir</option>
-              <option value="Bulan Ini">Bulan Ini</option>
-            </select>
-            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-[16px] pointer-events-none" />
-          </div>
+          <BaseSelect
+            v-model="selectedDateRange"
+            aria-label="Filter Rentang Tanggal"
+            :options="['Semua tanggal', 'Hari Ini', '7 Hari Terakhir', '30 Hari Terakhir', 'Bulan Ini']"
+          />
         </div>
       </div>
 

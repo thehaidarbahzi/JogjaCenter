@@ -69,7 +69,7 @@ class AuthController extends Controller
         }
 
         return response()->json(
-            ["message" => "Autentikasi gagal. Email/username atau password salah."],
+            ["message" => "Email/username atau password salah"],
             Response::HTTP_UNAUTHORIZED,
         );
     }

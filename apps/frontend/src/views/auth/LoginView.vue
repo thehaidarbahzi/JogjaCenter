@@ -82,7 +82,7 @@ async function handleLogin() {
     if (error.response?.data?.message) {
       errorMessage.value = error.response.data.message
     } else {
-      errorMessage.value = 'Email/username atau kata sandi salah'
+      errorMessage.value = 'Email/username atau password salah'
     }
   } finally {
     isLoading.value = false

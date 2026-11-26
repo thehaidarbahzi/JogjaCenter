@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { menuService, type MenuItem } from '@/services/menuService'
 import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import {
   FolderTree,
   Globe2,
@@ -12,7 +13,6 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
-  ChevronDown,
   Info,
 } from 'lucide-vue-next'
 
@@ -259,18 +259,11 @@ async function confirmDeleteCategory() {
       <!-- Status Filter -->
       <div class="flex flex-col gap-[4px] items-start w-full sm:w-[176px]">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Status</label>
-        <div class="relative bg-white border border-[#e2e8f0] flex h-[48px] items-center px-[16px] rounded-[8px] w-full">
-          <select
-            v-model="selectedStatus"
-            class="w-full bg-transparent font-normal text-[14px] leading-[22px] text-[#475569] focus:outline-none appearance-none cursor-pointer pr-6"
-          >
-            <option>Semua status</option>
-            <option>Public</option>
-            <option>Private</option>
-            <option>Draft</option>
-          </select>
-          <ChevronDown class="size-[16px] text-slate-400 absolute right-4 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="selectedStatus"
+          aria-label="Filter Status"
+          :options="['Semua status', 'Public', 'Private', 'Draft']"
+        />
       </div>
 
       <!-- Add Action Button (Superadmin only as per Figma) -->
@@ -286,106 +279,110 @@ async function confirmDeleteCategory() {
 
     <!-- Parent Table Card (Figma 1:7496) -->
     <div class="bg-white border border-[#e2e8f0] flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] w-full">
-      <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
-      <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase w-full select-none">
-        <span class="w-[48px] shrink-0">ID</span>
-        <span class="w-[158px] shrink-0">NAMA</span>
-        <span class="w-[330px] shrink-0">DESKRIPSI</span>
-        <span class="w-[120px] shrink-0">PUBLIKASI</span>
-        <span class="w-[130px] shrink-0">CREATED AT</span>
-        <span class="w-[130px] shrink-0">UPDATED AT</span>
-        <span class="w-[88px] text-center shrink-0">AKSI</span>
-      </div>
-
-      <!-- Table Body -->
-      <div class="w-full divide-y divide-[#e2e8f0]">
-        <div v-if="isLoading" class="h-[72px] flex items-center justify-center text-slate-500 text-xs w-full">
-          Memuat data kategori...
-        </div>
-        <div v-else-if="filteredCategories.length === 0" class="h-[72px] flex items-center justify-center text-slate-500 text-xs w-full">
-          Tidak ada kategori yang ditemukan.
-        </div>
-        <div
-          v-else
-          v-for="cat in paginatedCategories"
-          :key="cat.id"
-          class="flex h-[72px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
-        >
-          <!-- ID -->
-          <span class="w-[48px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
-            {{ cat.idLabel }}
-          </span>
-
-          <!-- NAMA -->
-          <span class="w-[158px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0 truncate pr-2">
-            {{ cat.name }}
-          </span>
-
-          <!-- DESKRIPSI -->
-          <div class="w-[330px] pr-[24px] shrink-0 overflow-hidden">
-            <p class="font-normal text-[12px] leading-[18px] text-[#475569] line-clamp-2">
-              {{ cat.description }}
-            </p>
+      <div class="w-full overflow-x-auto">
+        <div class="min-w-[1040px]">
+          <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
+          <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase w-full select-none">
+            <span class="w-[48px] shrink-0">ID</span>
+            <span class="w-[158px] shrink-0">NAMA</span>
+            <span class="w-[330px] shrink-0">DESKRIPSI</span>
+            <span class="w-[120px] shrink-0">PUBLIKASI</span>
+            <span class="w-[130px] shrink-0">CREATED AT</span>
+            <span class="w-[130px] shrink-0">UPDATED AT</span>
+            <span class="w-[88px] text-center shrink-0">AKSI</span>
           </div>
 
-          <!-- PUBLIKASI (Badges with dot) -->
-          <div class="w-[120px] shrink-0">
-            <!-- Public Badge -->
-            <div
-              v-if="cat.publication === 'Public'"
-              class="bg-[#dcfce7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
-            >
-              <span class="size-[6px] rounded-full bg-[#15803d]"></span>
-              <span class="font-normal text-[12px] leading-[18px] text-[#15803d]">Public</span>
+          <!-- Table Body -->
+          <div class="w-full divide-y divide-[#e2e8f0]">
+            <div v-if="isLoading" class="h-[72px] flex items-center justify-center text-slate-500 text-xs w-full">
+              Memuat data kategori...
             </div>
-            <!-- Private Badge -->
-            <div
-              v-else-if="cat.publication === 'Private'"
-              class="bg-[#eaf0ff] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
-            >
-              <span class="size-[6px] rounded-full bg-[#2952cc]"></span>
-              <span class="font-normal text-[12px] leading-[18px] text-[#2952cc]">Private</span>
+            <div v-else-if="filteredCategories.length === 0" class="h-[72px] flex items-center justify-center text-slate-500 text-xs w-full">
+              Tidak ada kategori yang ditemukan.
             </div>
-            <!-- Draft Badge -->
             <div
               v-else
-              class="bg-[#fef3c7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+              v-for="cat in paginatedCategories"
+              :key="cat.id"
+              class="flex h-[72px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
             >
-              <span class="size-[6px] rounded-full bg-[#a16207]"></span>
-              <span class="font-normal text-[12px] leading-[18px] text-[#a16207]">Draft</span>
+              <!-- ID -->
+              <span class="w-[48px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+                {{ cat.idLabel }}
+              </span>
+
+              <!-- NAMA -->
+              <span class="w-[158px] font-medium text-[14px] leading-[20px] text-[#0f172a] shrink-0 truncate pr-2">
+                {{ cat.name }}
+              </span>
+
+              <!-- DESKRIPSI -->
+              <div class="w-[330px] pr-[24px] shrink-0 overflow-hidden">
+                <p class="font-normal text-[12px] leading-[18px] text-[#475569] line-clamp-2">
+                  {{ cat.description }}
+                </p>
+              </div>
+
+              <!-- PUBLIKASI (Badges with dot) -->
+              <div class="w-[120px] shrink-0">
+                <!-- Public Badge -->
+                <div
+                  v-if="cat.publication === 'Public'"
+                  class="bg-[#dcfce7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+                >
+                  <span class="size-[6px] rounded-full bg-[#15803d]"></span>
+                  <span class="font-normal text-[12px] leading-[18px] text-[#15803d]">Public</span>
+                </div>
+                <!-- Private Badge -->
+                <div
+                  v-else-if="cat.publication === 'Private'"
+                  class="bg-[#eaf0ff] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+                >
+                  <span class="size-[6px] rounded-full bg-[#2952cc]"></span>
+                  <span class="font-normal text-[12px] leading-[18px] text-[#2952cc]">Private</span>
+                </div>
+                <!-- Draft Badge -->
+                <div
+                  v-else
+                  class="bg-[#fef3c7] inline-flex gap-[6px] h-[28px] items-center px-[10px] rounded-full"
+                >
+                  <span class="size-[6px] rounded-full bg-[#a16207]"></span>
+                  <span class="font-normal text-[12px] leading-[18px] text-[#a16207]">Draft</span>
+                </div>
+              </div>
+
+              <!-- CREATED AT -->
+              <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+                {{ cat.createdAt }}
+              </span>
+
+              <!-- UPDATED AT -->
+              <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
+                {{ cat.updatedAt }}
+              </span>
+
+              <!-- AKSI (34px buttons with Pencil and Trash2) -->
+              <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
+                <button
+                  v-if="canEditParent"
+                  type="button"
+                  @click="handleGoToEdit(cat.id)"
+                  class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
+                  title="Edit"
+                >
+                  <Pencil class="size-[16px]" />
+                </button>
+                <button
+                  v-if="canDeleteParent"
+                  type="button"
+                  @click="handleDeleteCategory(cat.id, cat.name)"
+                  class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] transition cursor-pointer"
+                  title="Delete"
+                >
+                  <Trash2 class="size-[16px]" />
+                </button>
+              </div>
             </div>
-          </div>
-
-          <!-- CREATED AT -->
-          <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
-            {{ cat.createdAt }}
-          </span>
-
-          <!-- UPDATED AT -->
-          <span class="w-[130px] font-normal text-[12px] leading-[18px] text-[#64748b] shrink-0">
-            {{ cat.updatedAt }}
-          </span>
-
-          <!-- AKSI (34px buttons with Pencil and Trash2) -->
-          <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
-            <button
-              v-if="canEditParent"
-              type="button"
-              @click="handleGoToEdit(cat.id)"
-              class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
-              title="Edit"
-            >
-              <Pencil class="size-[16px]" />
-            </button>
-            <button
-              v-if="canDeleteParent"
-              type="button"
-              @click="handleDeleteCategory(cat.id, cat.name)"
-              class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition cursor-pointer"
-              title="Delete"
-            >
-              <Trash2 class="size-[16px]" />
-            </button>
           </div>
         </div>
       </div>

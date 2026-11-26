@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronDown, AlertCircle } from 'lucide-vue-next'
+import { AlertCircle } from 'lucide-vue-next'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { menuService, type MenuItem, type VisibilityType } from '@/services/menuService'
 import { supersetService, type SupersetItem } from '@/services/supersetService'
 import { dashboardContentService } from '@/services/dashboardContentService'
@@ -140,19 +141,13 @@ async function handleSave() {
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
           Kategori
         </label>
-        <div class="relative w-full">
-          <select
-            v-model="form.kategoriId"
-            required
-            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer invalid:text-[#475569]"
-          >
-            <option :value="null" disabled>Pilih kategori</option>
-            <option v-for="cat in categories" :key="cat.id" :value="cat.id">
-              {{ cat.name }}
-            </option>
-          </select>
-          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="form.kategoriId"
+          aria-label="Kategori"
+          placeholder="Pilih kategori"
+          :error="Boolean(errorMessage && !form.kategoriId)"
+          :options="categories.map((cat) => ({ label: cat.name, value: cat.id }))"
+        />
       </div>
 
       <!-- Field 3: Deskripsi -->
@@ -211,17 +206,11 @@ async function handleSave() {
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
           Publikasi
         </label>
-        <div class="relative w-full">
-          <select
-            v-model="form.publikasi"
-            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-          >
-            <option value="Public">Public</option>
-            <option value="Private">Private</option>
-            <option value="Draft">Draft</option>
-          </select>
-          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="form.publikasi"
+          aria-label="Publikasi"
+          :options="['Public', 'Private', 'Draft']"
+        />
         <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
           Pilihan: Private / Public / Draft
         </p>

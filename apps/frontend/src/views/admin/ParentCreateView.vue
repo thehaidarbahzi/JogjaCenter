@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ChevronDown } from 'lucide-vue-next'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { menuService, type VisibilityType } from '@/services/menuService'
 
 const router = useRouter()
@@ -20,7 +20,14 @@ function handleBack() {
 }
 
 async function handleSave() {
-  if (!form.value.name.trim() || !form.value.publication) return
+  if (!form.value.name.trim()) {
+    errorMessage.value = 'Nama kategori wajib diisi.'
+    return
+  }
+  if (!form.value.publication) {
+    errorMessage.value = 'Status publikasi wajib dipilih.'
+    return
+  }
   isLoading.value = true
   errorMessage.value = ''
 
@@ -113,19 +120,13 @@ async function handleSave() {
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
           Publikasi
         </label>
-        <div class="relative w-full">
-          <select
-            v-model="form.publication"
-            required
-            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer invalid:text-[#64748b]"
-          >
-            <option value="" disabled selected>Pilih publikasi</option>
-            <option value="Public">Public</option>
-            <option value="Private">Private</option>
-            <option value="Draft">Draft</option>
-          </select>
-          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        <BaseSelect
+          v-model="form.publication"
+          aria-label="Publikasi"
+          placeholder="Pilih publikasi"
+          :error="Boolean(errorMessage && !form.publication)"
+          :options="['Public', 'Private', 'Draft']"
+        />
       </div>
 
       <!-- Action Buttons -->

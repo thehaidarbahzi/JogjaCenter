@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { UserCog, ChevronDown, CheckCircle2, AlertCircle } from 'lucide-vue-next'
+import { UserCog, CheckCircle2, AlertCircle } from 'lucide-vue-next'
+import BaseSelect from '@/components/common/BaseSelect.vue'
 import { userService } from '@/services/userServices'
 
 const router = useRouter()
@@ -234,18 +235,16 @@ async function handleSave() {
             <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
               Role
             </label>
-            <div class="relative w-full">
-              <select
-                v-model="form.role"
-                required
-                class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[40px] text-[14px] leading-[22px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-              >
-                <option value="Superadmin">Super Admin</option>
-                <option value="Admin">Admin</option>
-                <option value="User">User</option>
-              </select>
-              <ChevronDown class="size-[16px] text-[#64748b] absolute right-[16px] top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <BaseSelect
+              v-model="form.role"
+              aria-label="Role"
+              placeholder="Pilih role pengguna"
+              :options="[
+                { label: 'Super Admin', value: 'Superadmin' },
+                { label: 'Admin', value: 'Admin' },
+                { label: 'User', value: 'User' },
+              ]"
+            />
           </div>
         </div>
 

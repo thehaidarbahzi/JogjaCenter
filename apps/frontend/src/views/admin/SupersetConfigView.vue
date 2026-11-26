@@ -285,7 +285,7 @@ async function confirmDelete() {
                   v-if="hasPermission('superset', 'hapus')"
                   type="button"
                   @click="handleDelete(item.id)"
-                  class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
+                  class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] transition cursor-pointer"
                   title="Hapus Koneksi"
                 >
                   <Trash2 class="size-[16px]" />
