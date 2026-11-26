@@ -15,6 +15,7 @@ const showPassword = ref(false)
 
 const isTesting = ref(false)
 const testStatus = ref<'none' | 'success' | 'failed'>('none')
+const successMessage = ref('')
 const isSaving = ref(false)
 const errorMessage = ref('')
 
@@ -32,7 +33,7 @@ onMounted(async () => {
   }
 })
 
-function handleTestConnection() {
+async function handleTestConnection() {
   if (!host.value.trim()) {
     errorMessage.value = 'Masukkan Host Server terlebih dahulu.'
     return
@@ -41,11 +42,28 @@ function handleTestConnection() {
   isTesting.value = true
   testStatus.value = 'none'
   errorMessage.value = ''
+  successMessage.value = ''
 
-  setTimeout(() => {
-    isTesting.value = false
+  try {
+    const payload: any = {
+      host: host.value.trim(),
+      username: username.value.trim(),
+    }
+    if (password.value) {
+      payload.password = password.value
+    }
+    if (id) {
+      payload.id = id
+    }
+    const res = await supersetService.testConnection(payload)
     testStatus.value = 'success'
-  }, 600)
+    successMessage.value = res.message || 'Koneksi berhasil terhubung dengan host server Superset.'
+  } catch (err: any) {
+    testStatus.value = 'failed'
+    errorMessage.value = err.response?.data?.message || 'Gagal terhubung ke host server Superset.'
+  } finally {
+    isTesting.value = false
+  }
 }
 
 async function handleSave() {
@@ -89,7 +107,7 @@ async function handleDelete() {
       <div class="flex flex-col gap-[4px] items-start w-full">
         <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
           <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Superset</router-link>
-          <span class="text-[#64748b]">/</span>
+          <span class="text-[#64748b] font-normal">/</span>
           <span class="text-[#64748b]">Edit</span>
         </nav>
         <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
@@ -125,7 +143,7 @@ async function handleDelete() {
       class="p-[14px] bg-emerald-50 border border-emerald-200 rounded-[8px] text-[13px] text-emerald-800 flex items-center gap-2"
     >
       <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
-      <span>Koneksi berhasil terhubung dengan host server Superset.</span>
+      <span>{{ successMessage || 'Koneksi berhasil terhubung dengan host server Superset.' }}</span>
     </div>
 
     <!-- Form Container -->

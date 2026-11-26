@@ -8,6 +8,7 @@ use App\Models\Role;
 use App\Models\Superset;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class DashboardMenuSupersetTest extends TestCase
@@ -55,6 +56,36 @@ class DashboardMenuSupersetTest extends TestCase
         $response = $this->actingAs($user, 'sanctum')->getJson('/api/app/setting/superset');
         $response->assertStatus(200)
             ->assertJsonStructure(['data']);
+    }
+
+    public function test_superadmin_can_test_superset_connection(): void
+    {
+        $user = $this->getSuperadmin();
+
+        Http::fake([
+            'https://manage.app.preset.io/api/v1/auth/' => Http::response([
+                'payload' => ['access_token' => 'dummy_preset_jwt'],
+            ], 200),
+            'https://superset.example.com/api/v1/security/login' => Http::response([
+                'access_token' => 'dummy_superset_token',
+            ], 200),
+        ]);
+
+        $presetRes = $this->actingAs($user, 'sanctum')->postJson('/api/app/setting/superset/test-connection', [
+            'host' => 'https://test.preset.io',
+            'username' => 'testuser',
+            'password' => 'secret',
+        ]);
+        $presetRes->assertStatus(200)
+            ->assertJsonPath('message', 'Koneksi ke host Preset.io berhasil diverifikasi dan terhubung.');
+
+        $supersetRes = $this->actingAs($user, 'sanctum')->postJson('/api/app/setting/superset/test-connection', [
+            'host' => 'https://superset.example.com',
+            'username' => 'admin',
+            'password' => 'secret',
+        ]);
+        $supersetRes->assertStatus(200)
+            ->assertJsonPath('message', 'Koneksi berhasil terhubung dengan host server Superset (Autentikasi valid).');
     }
 
     public function test_superadmin_can_add_view_and_delete_menu(): void

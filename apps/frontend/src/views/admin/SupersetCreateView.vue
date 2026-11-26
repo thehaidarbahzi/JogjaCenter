@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Eye, EyeOff, CheckCircle2, AlertCircle, RefreshCw } from 'lucide-vue-next'
+import { Eye, EyeOff, CheckCircle2, RefreshCw, AlertCircle } from 'lucide-vue-next'
 import { supersetService } from '@/services/supersetService'
 
 const router = useRouter()
@@ -13,10 +13,11 @@ const showPassword = ref(false)
 
 const isTesting = ref(false)
 const testStatus = ref<'none' | 'success' | 'failed'>('none')
+const successMessage = ref('')
 const isSaving = ref(false)
 const errorMessage = ref('')
 
-function handleTestConnection() {
+async function handleTestConnection() {
   if (!host.value.trim()) {
     errorMessage.value = 'Masukkan Host Server terlebih dahulu.'
     return
@@ -25,11 +26,22 @@ function handleTestConnection() {
   isTesting.value = true
   testStatus.value = 'none'
   errorMessage.value = ''
+  successMessage.value = ''
 
-  setTimeout(() => {
-    isTesting.value = false
+  try {
+    const res = await supersetService.testConnection({
+      host: host.value.trim(),
+      username: username.value.trim(),
+      password: password.value,
+    })
     testStatus.value = 'success'
-  }, 600)
+    successMessage.value = res.message || 'Koneksi berhasil terhubung dengan host server Superset.'
+  } catch (err: any) {
+    testStatus.value = 'failed'
+    errorMessage.value = err.response?.data?.message || 'Gagal terhubung ke host server Superset.'
+  } finally {
+    isTesting.value = false
+  }
 }
 
 async function handleSave() {
@@ -59,14 +71,14 @@ async function handleSave() {
     <div class="flex flex-col gap-[4px] items-start w-full">
       <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
         <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Superset</router-link>
-        <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b]">Baru</span>
+        <span class="text-[#64748b] font-normal">/</span>
+        <span class="text-[#64748b]">Tambah</span>
       </nav>
       <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
-        Tambah Superset
+        Tambah koneksi Superset
       </h1>
       <p class="font-normal text-[14px] leading-[22px] text-[#475569] w-full">
-        Hubungkan workspace Superset baru ke pusat data Jogja Center.
+        Tambahkan host baru untuk sinkronisasi embed dashboard.
       </p>
     </div>
 
@@ -85,7 +97,7 @@ async function handleSave() {
       class="p-[14px] bg-emerald-50 border border-emerald-200 rounded-[8px] text-[13px] text-emerald-800 flex items-center gap-2"
     >
       <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
-      <span>Koneksi berhasil terhubung dengan host server Superset.</span>
+      <span>{{ successMessage || 'Koneksi berhasil terhubung dengan host server Superset.' }}</span>
     </div>
 
     <!-- Form Container (Figma: Connection form) -->

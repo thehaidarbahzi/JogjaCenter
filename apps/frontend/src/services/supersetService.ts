@@ -22,6 +22,13 @@ export interface SupersetUpdatePayload {
     password?: string
 }
 
+export interface SupersetTestPayload {
+    host: string
+    username?: string
+    password?: string
+    id?: number | string
+}
+
 export const supersetService = {
     async getAll(): Promise<SupersetItem[]> {
         const response = await apiClient.get<{ data: SupersetItem[] }>('/app/setting/superset')
@@ -50,6 +57,11 @@ export const supersetService = {
         const response = await apiClient.delete<{ message: string }>('/app/setting/superset', {
             data: { id: String(id) },
         })
+        return response.data
+    },
+
+    async testConnection(payload: SupersetTestPayload): Promise<{ message: string }> {
+        const response = await apiClient.post<{ message: string }>('/app/setting/superset/test-connection', payload)
         return response.data
     },
 

@@ -9,6 +9,125 @@ use Symfony\Component\HttpFoundation\Response;
 
 class SupersetController extends Controller
 {
+    public function testConnection(Request $request)
+    {
+        $validation = $request->validate([
+            "host" => ["required", "string", "max:255"],
+            "username" => ["nullable", "string", "max:255"],
+            "password" => ["nullable", "string", "max:255"],
+            "id" => ["nullable"],
+        ]);
+
+        $host = trim($validation["host"]);
+        $id = $validation["id"] ?? null;
+        $superset = $id ? Superset::find($id) : null;
+
+        $username = !empty($validation["username"]) ? $validation["username"] : ($superset?->username ?? "");
+        $password = !empty($validation["password"]) ? $validation["password"] : ($superset?->password ?? "");
+
+        // 1. Preset.io verification
+        if (str_contains(strtolower($host), 'preset.io')) {
+            $apiToken = config("services.preset.api_token");
+            $apiSecret = config("services.preset.api_secret");
+
+            // If user supplied long token-like credentials, test those
+            if (!empty($username) && strlen($username) > 20 && !empty($password) && strlen($password) > 20) {
+                $apiToken = $username;
+                $apiSecret = $password;
+            }
+
+            if (!$apiToken || !$apiSecret) {
+                return response()->json([
+                    "message" => "Host terdeteksi Preset.io, namun PRESET_API_TOKEN atau PRESET_API_SECRET belum dikonfigurasi.",
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+            try {
+                $authRes = Http::timeout(8)->post('https://manage.app.preset.io/api/v1/auth/', [
+                    'name' => $apiToken,
+                    'secret' => $apiSecret,
+                ]);
+
+                if (!$authRes->successful()) {
+                    return response()->json([
+                        "message" => "Gagal terhubung ke Preset.io: Kredensial API tidak valid (HTTP {$authRes->status()}).",
+                    ], Response::HTTP_BAD_REQUEST);
+                }
+
+                $jwt = $authRes->json('payload.access_token');
+                if (!$jwt) {
+                    return response()->json([
+                        "message" => "Gagal terhubung ke Preset.io: Tidak menerima token otorisasi.",
+                    ], Response::HTTP_BAD_REQUEST);
+                }
+
+                return response()->json([
+                    "message" => "Koneksi ke host Preset.io berhasil diverifikasi dan terhubung.",
+                ], Response::HTTP_OK);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    "message" => "Gagal terhubung ke Preset.io: " . $e->getMessage(),
+                ], Response::HTTP_BAD_REQUEST);
+            }
+        }
+
+        // 2. Standard Apache Superset verification
+        if (empty($username) || empty($password)) {
+            return response()->json([
+                "message" => "Username dan Password wajib diisi untuk menguji koneksi Superset.",
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if (!preg_match('#^https?://#i', $host)) {
+            $host = "https://{$host}";
+        }
+        $normalizedHost = rtrim($host, "/");
+        $loginUrl = "{$normalizedHost}/api/v1/security/login";
+
+        try {
+            $response = Http::timeout(8)->post($loginUrl, [
+                "username" => $username,
+                "password" => $password,
+                "provider" => "db",
+                "refresh" => true,
+            ]);
+
+            if ($response->successful()) {
+                $token = $response->json("access_token");
+                if ($token) {
+                    return response()->json([
+                        "message" => "Koneksi berhasil terhubung dengan host server Superset (Autentikasi valid).",
+                    ], Response::HTTP_OK);
+                }
+            }
+
+            if ($response->status() === 401 || $response->status() === 403) {
+                return response()->json([
+                    "message" => "Gagal autentikasi: Username atau Password salah untuk host Superset ini.",
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+            if ($response->status() === 404) {
+                return response()->json([
+                    "message" => "Host dapat dijangkau, namun endpoint Superset API (/api/v1/security/login) tidak ditemukan (404).",
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
+            return response()->json([
+                "message" => "Server Superset mengembalikan status HTTP {$response->status()}.",
+            ], Response::HTTP_BAD_REQUEST);
+
+        } catch (\Illuminate\Http\Client\ConnectionException $e) {
+            return response()->json([
+                "message" => "Gagal terhubung ke host: Server tidak dapat dijangkau atau koneksi timed out.",
+            ], Response::HTTP_BAD_REQUEST);
+        } catch (\Throwable $e) {
+            return response()->json([
+                "message" => "Gagal menguji koneksi: " . $e->getMessage(),
+            ], Response::HTTP_BAD_REQUEST);
+        }
+    }
+
     public function add(Request $request)
     {
         $validation = $request->validate([
