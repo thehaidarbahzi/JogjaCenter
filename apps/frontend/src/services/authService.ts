@@ -1,9 +1,20 @@
 import apiClient from './api'
 
 export interface LoginPayload {
-    email: string
+    email?: string
+    username?: string
     password: string
+    remember?: boolean
 }
+
+export type PermissionActions = {
+    lihat: boolean
+    buat: boolean
+    ubah: boolean
+    hapus: boolean
+}
+
+export type EffectivePermissions = Record<string, PermissionActions>
 
 export interface LoginResponse {
     token: string
@@ -12,7 +23,9 @@ export interface LoginResponse {
         id: number
         email: string
         fullname?: string
+        username?: string
         roles?: string[]
+        permissions?: EffectivePermissions
     }
 }
 
@@ -45,6 +58,11 @@ export const authService = {
         return response.data
     },
 
+    async me(): Promise<LoginResponse['user'] | null> {
+        const response = await apiClient.get<{ user: LoginResponse['user'] }>('/auth/me')
+        return response.data?.user || null
+    },
+
     async logout(): Promise<void> {
         try {
             await apiClient.post('/auth/logout')
@@ -53,7 +71,17 @@ export const authService = {
         } finally {
             localStorage.removeItem('token')
             localStorage.removeItem('user')
+            sessionStorage.removeItem('token')
+            sessionStorage.removeItem('user')
         }
+    },
+
+    async validateInvitation(id: string): Promise<{ valid: boolean; email?: string; role_id?: number }> {
+        const response = await apiClient.post('/auth/register/validate', {
+            id,
+            token: id,
+        })
+        return response.data
     },
 
     async requestReset(payload: ResetRequestPayload): Promise<{ token?: string; message?: string }> {

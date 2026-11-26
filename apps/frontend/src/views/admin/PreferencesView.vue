@@ -9,11 +9,22 @@ import {
   RotateCcw,
   Loader2,
   AlertTriangle,
+  BadgeCheck,
+  Check,
+  Image as ImageIcon,
+  Instagram,
+  Youtube,
+  MapPin,
+  Phone,
+  Mail,
 } from 'lucide-vue-next'
 import logoDefault from '@/assets/logo.svg'
 import tuguDefault from '@/assets/tugu.jpg'
 import { preferenceService, type PreferenceItem } from '@/services/preferenceService'
 import { usePreferencesStore, resolveAssetUrl } from '@/stores/preferencesStore'
+import { useAuth } from '@/composables/useAuth'
+
+const { hasPermission } = useAuth()
 
 type PreferenceTab = 'identitas' | 'warna' | 'banner' | 'footer' | 'metadata'
 const activeTab = ref<PreferenceTab>('identitas')
@@ -93,6 +104,7 @@ const initialBanner = {
   description:
     'Pantau perkembangan Daerah Istimewa Yogyakarta dan temukan informasi publik yang akurat, terintegrasi, serta mudah dipahami dalam satu pusat data.',
   ctaText: 'Lihat Dashboard',
+  ctaLink: '/dashboard',
   isEnabled: true,
   imageUrl: '',
   imageName: 'tugu.jpg',
@@ -168,11 +180,14 @@ function populateFromList(list: PreferenceItem[]) {
       if (item.key === 'banner_title' && item.value) bannerForm.value.title = item.value
       else if (item.key === 'banner_description' && item.value) bannerForm.value.description = item.value
       else if (item.key === 'banner_ctaText' && item.value) bannerForm.value.ctaText = item.value
+      else if (item.key === 'banner_ctaLink' && item.value) bannerForm.value.ctaLink = item.value
       else if (item.key === 'banner_imageUrl' && item.value) bannerForm.value.imageUrl = resolveAssetUrl(item.value)
+      else if (item.key === 'banner_isEnabled') bannerForm.value.isEnabled = item.value === '1' || item.value === 'true'
     }
 
     if (!loadedSections.has('identitas')) {
       if (item.key === 'identitas_appName' && item.value) identitasForm.value.appName = item.value
+      else if (item.key === 'identitas_institutionName' && item.value !== undefined) identitasForm.value.institutionName = item.value
       else if (item.key === 'identitas_logoUrl' && item.value) identitasForm.value.logoUrl = resolveAssetUrl(item.value)
       else if (item.key === 'identitas_faviconUrl' && item.value) identitasForm.value.faviconUrl = resolveAssetUrl(item.value)
     }
@@ -191,6 +206,8 @@ function populateFromList(list: PreferenceItem[]) {
       else if (item.key === 'footer_phone' && item.value) footerForm.value.phone = item.value
       else if (item.key === 'footer_email' && item.value) footerForm.value.email = item.value
       else if (item.key === 'footer_copyright' && item.value) footerForm.value.copyright = item.value
+      else if (item.key === 'footer_instagram' && item.value !== undefined) footerForm.value.instagram = item.value
+      else if (item.key === 'footer_youtube' && item.value !== undefined) footerForm.value.youtube = item.value
     }
 
     if (!loadedSections.has('metadata')) {
@@ -509,7 +526,7 @@ async function handleSave() {
       <div class="flex items-center gap-3">
         <div
           v-if="isDirty"
-          class="bg-[#fff7d6] text-[#9a6700] px-[12px] py-[8px] rounded-[8px] flex items-center gap-[8px] text-[12px] leading-[18px] shrink-0 border border-[#fde68a]"
+          class="bg-[#fff7d6] text-[#9a6700] px-[12px] py-[8px] rounded-[8px] flex items-center gap-[8px] text-[12px] leading-[18px] shrink-0"
         >
           <AlertCircle class="w-4 h-4 text-[#9a6700] shrink-0" />
           <span>Perubahan belum disimpan</span>
@@ -675,6 +692,17 @@ async function handleSave() {
             />
             <span class="text-[12px] text-slate-500 mt-1 block">Maksimal 60 karakter.</span>
           </div>
+          <div>
+            <label class="block text-[14px] font-medium text-slate-900 mb-1">Nama instansi</label>
+            <input
+              v-model="identitasForm.institutionName"
+              @input="markDirty"
+              type="text"
+              maxlength="120"
+              placeholder="Pemerintah Daerah Daerah Istimewa Yogyakarta"
+              class="w-full h-[48px] px-4 rounded-[8px] border border-slate-200 bg-white text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] placeholder:text-slate-400"
+            />
+          </div>
         </div>
 
         <!-- Section divider -->
@@ -835,119 +863,223 @@ async function handleSave() {
       </div>
     </div>
 
-    <!-- TAB 2: WARNA (Exact Hi-Fi v2 node 159:51742) -->
+    <!-- TAB 2: WARNA (Exact Hi-Fi v2 node 353:50023) -->
     <div v-else-if="activeTab === 'warna'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <!-- Left: Form Warna -->
       <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div>
-          <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Warna aplikasi</h2>
+          <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Palet warna</h2>
           <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">
-            Pilih warna primer dan sekunder untuk navigasi, tombol, dan elemen utama.
+            Masukkan nilai HEX enam digit. Perubahan akan terlihat langsung pada pratinjau.
           </p>
         </div>
 
         <div class="space-y-4">
           <!-- Primer -->
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1.5">Warna utama</label>
-            <div class="flex items-center gap-3">
-              <input
-                v-model="warnaForm.primary"
-                type="color"
-                class="w-12 h-12 p-1 rounded-[8px] border border-slate-200 cursor-pointer"
-              />
-              <input
-                v-model="warnaForm.primary"
-                @input="markDirty"
-                type="text"
-                maxlength="7"
-                placeholder="#0F2260"
-                class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-              />
+          <div class="flex items-center gap-[16px]">
+            <div
+              :class="[
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.primary) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
+              ]"
+            >
+              <div
+                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                :style="{ backgroundColor: warnaForm.primary }"
+              >
+                <input
+                  v-model="warnaForm.primary"
+                  @input="markDirty"
+                  type="color"
+                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
+                />
+              </div>
             </div>
-            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan pada header/navbar dan identitas utama.</span>
-          </div>
-
-          <!-- Sekunder -->
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1.5">Warna sekunder</label>
-            <div class="flex items-center gap-3">
+            <div class="flex-1 flex flex-col gap-[4px] min-w-0">
+              <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna primer</label>
               <input
-                v-model="warnaForm.secondary"
-                type="color"
-                class="w-12 h-12 p-1 rounded-[8px] border border-slate-200 cursor-pointer"
-              />
-              <input
-                v-model="warnaForm.secondary"
+                v-model="warnaForm.primary"
                 @input="markDirty"
                 type="text"
                 maxlength="7"
                 placeholder="#2952CC"
-                class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+                :class="[
+                  'w-full h-[48px] px-4 bg-white border rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none',
+                  !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.primary)
+                    ? 'border-[#d33027] focus:border-[#d33027]'
+                    : 'border-slate-200 focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]',
+                ]"
               />
+              <span
+                v-if="!/^#([0-9A-Fa-f]{6})$/.test(warnaForm.primary)"
+                class="text-[12px] text-[#d33027] leading-[18px]"
+              >
+                Format yang dimasukkan tidak valid.
+              </span>
+              <span v-else class="text-[12px] text-slate-500 leading-[18px]">
+                Digunakan untuk tombol dan tautan utama.
+              </span>
             </div>
-            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan untuk tombol aksi, tautan, dan elemen aksen.</span>
+          </div>
+
+          <!-- Sekunder -->
+          <div class="flex items-center gap-[16px]">
+            <div
+              :class="[
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.secondary) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
+              ]"
+            >
+              <div
+                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                :style="{ backgroundColor: warnaForm.secondary }"
+              >
+                <input
+                  v-model="warnaForm.secondary"
+                  @input="markDirty"
+                  type="color"
+                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
+                />
+              </div>
+            </div>
+            <div class="flex-1 flex flex-col gap-[4px] min-w-0">
+              <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna sekunder</label>
+              <input
+                v-model="warnaForm.secondary"
+                @input="markDirty"
+                type="text"
+                maxlength="7"
+                placeholder="#0F2260"
+                :class="[
+                  'w-full h-[48px] px-4 bg-white border rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none',
+                  !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.secondary)
+                    ? 'border-[#d33027] focus:border-[#d33027]'
+                    : 'border-slate-200 focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]',
+                ]"
+              />
+              <span
+                v-if="!/^#([0-9A-Fa-f]{6})$/.test(warnaForm.secondary)"
+                class="text-[12px] text-[#d33027] leading-[18px]"
+              >
+                Format yang dimasukkan tidak valid.
+              </span>
+              <span v-else class="text-[12px] text-slate-500 leading-[18px]">
+                Digunakan pada navbar dan elemen pendukung.
+              </span>
+            </div>
           </div>
 
           <!-- Warna Teks -->
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1.5">Warna teks</label>
-            <div class="flex items-center gap-3">
-              <input
-                v-model="warnaForm.textColor"
-                type="color"
-                class="w-12 h-12 p-1 rounded-[8px] border border-slate-200 cursor-pointer"
-              />
+          <div class="flex items-center gap-[16px]">
+            <div
+              :class="[
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.textColor) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
+              ]"
+            >
+              <div
+                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                :style="{ backgroundColor: warnaForm.textColor }"
+              >
+                <input
+                  v-model="warnaForm.textColor"
+                  @input="markDirty"
+                  type="color"
+                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
+                />
+              </div>
+            </div>
+            <div class="flex-1 flex flex-col gap-[4px] min-w-0">
+              <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna teks</label>
               <input
                 v-model="warnaForm.textColor"
                 @input="markDirty"
                 type="text"
                 maxlength="7"
                 placeholder="#0f172a"
-                class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+                :class="[
+                  'w-full h-[48px] px-4 bg-white border rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none',
+                  !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.textColor)
+                    ? 'border-[#d33027] focus:border-[#d33027]'
+                    : 'border-slate-200 focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]',
+                ]"
               />
+              <span
+                v-if="!/^#([0-9A-Fa-f]{6})$/.test(warnaForm.textColor)"
+                class="text-[12px] text-[#d33027] leading-[18px]"
+              >
+                Format yang dimasukkan tidak valid.
+              </span>
+              <span v-else class="text-[12px] text-slate-500 leading-[18px]">
+                Digunakan untuk warna teks di dalam website.
+              </span>
             </div>
-            <span class="text-[12px] text-slate-500 mt-1 block">Digunakan untuk warna teks di dalam website.</span>
           </div>
 
           <!-- Background -->
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1.5">Warna background</label>
-            <div class="flex items-center gap-3">
-              <input
-                v-model="warnaForm.bgColor"
-                type="color"
-                class="w-12 h-12 p-1 rounded-[8px] border border-slate-200 cursor-pointer"
-              />
+          <div class="flex items-center gap-[16px]">
+            <div
+              :class="[
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.bgColor) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
+              ]"
+            >
+              <div
+                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                :style="{ backgroundColor: warnaForm.bgColor }"
+              >
+                <input
+                  v-model="warnaForm.bgColor"
+                  @input="markDirty"
+                  type="color"
+                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
+                />
+              </div>
+            </div>
+            <div class="flex-1 flex flex-col gap-[4px] min-w-0">
+              <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna background</label>
               <input
                 v-model="warnaForm.bgColor"
                 @input="markDirty"
                 type="text"
                 maxlength="7"
                 placeholder="#F8FAFC"
-                class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+                :class="[
+                  'w-full h-[48px] px-4 bg-white border rounded-[8px] text-[14px] font-mono text-slate-900 focus:outline-none',
+                  !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.bgColor)
+                    ? 'border-[#d33027] focus:border-[#d33027]'
+                    : 'border-slate-200 focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]',
+                ]"
               />
+              <span
+                v-if="!/^#([0-9A-Fa-f]{6})$/.test(warnaForm.bgColor)"
+                class="text-[12px] text-[#d33027] leading-[18px]"
+              >
+                Format yang dimasukkan tidak valid.
+              </span>
+              <span v-else class="text-[12px] text-slate-500 leading-[18px]">
+                Latar belakang halaman utama.
+              </span>
             </div>
-            <span class="text-[12px] text-slate-500 mt-1 block">Latar belakang halaman utama.</span>
           </div>
 
-          <!-- Suggested palette (Figma 159:51797) -->
-          <div class="space-y-2 pt-2 border-t border-slate-200">
+          <!-- Suggested palette (Figma 353:50078) -->
+          <div class="space-y-2 pt-3 border-t border-slate-200">
             <label class="block text-[14px] font-medium text-slate-900">
-              Palet warna yang disarankan
+              Baru-baru ini dipakai
             </label>
-            <div class="grid grid-cols-6 gap-2">
+            <div class="grid grid-cols-6 gap-[8px]">
               <button
-                v-for="swatch in suggestedPalettes"
-                :key="swatch.hex"
+                v-for="hex in ['#c9971c', '#16815d', '#d33027', '#7c3aed', '#0891b2', '#ea580c']"
+                :key="hex"
                 type="button"
-                @click="applySuggestedPrimary(swatch.hex)"
-                :title="`${swatch.name} (${swatch.hex})`"
-                class="h-8 rounded-[6px] border border-slate-300 transition-transform hover:scale-105 cursor-pointer relative shadow-xs"
-                :style="{ backgroundColor: swatch.hex }"
+                @click="applySuggestedPrimary(hex)"
+                :title="hex.toUpperCase()"
+                class="h-[32px] rounded-[8px] transition-transform hover:scale-105 cursor-pointer relative shadow-xs"
+                :style="{ backgroundColor: hex }"
               >
                 <span
-                  v-if="warnaForm.primary.toUpperCase() === swatch.hex.toUpperCase()"
+                  v-if="warnaForm.primary.toUpperCase() === hex.toUpperCase()"
                   class="absolute inset-0 flex items-center justify-center text-white text-xs font-bold"
                 >
                   ✓
@@ -955,89 +1087,118 @@ async function handleSave() {
               </button>
             </div>
             <span class="text-[12px] text-slate-500 block">
-              Pilih salah satu warna rekomendasi untuk warna utama.
+              Pilih warna aksen dengan rasio kontras minimal 3:1.
             </span>
           </div>
         </div>
       </div>
 
-      <!-- Right: Preview Komponen UI -->
+      <!-- Right: Preview Komponen UI (Figma 353:50088) -->
       <div class="lg:col-span-5 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
-        <div>
-          <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Preview komponen UI</h2>
-          <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">
-            Contoh tampilan warna pada elemen yang paling sering digunakan.
-          </p>
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Preview komponen UI</h2>
+            <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">
+              Contoh tampilan warna pada elemen yang paling sering digunakan.
+            </p>
+          </div>
+          <span class="bg-[#eaf8f2] text-[#16815d] text-[12px] leading-[18px] px-[8px] py-[4px] rounded-full shrink-0 font-normal">
+            Pratinjau langsung
+          </span>
         </div>
 
-        <!-- Dynamic Live Card -->
+        <!-- Dynamic Live Card (Figma 353:50095) -->
         <div
-          class="p-4 rounded-[12px] border border-slate-200 space-y-3"
+          class="rounded-[12px] border border-slate-200 overflow-hidden"
           :style="{ backgroundColor: warnaForm.bgColor, color: warnaForm.textColor }"
         >
           <div
-            class="px-3 py-2 rounded-lg text-white flex items-center justify-between text-xs"
+            class="h-[56px] px-[16px] text-white flex items-center justify-between"
             :style="{ backgroundColor: warnaForm.primary }"
           >
-            <span class="font-bold">{{ identitasForm.appName || 'Jogja Center' }}</span>
-            <span class="text-[10px] opacity-80">Dashboard publik</span>
+            <div class="flex items-center gap-[8px] min-w-0">
+              <div class="size-[28px] rounded-full bg-[#c9971c] flex items-center justify-center shrink-0">
+                <span class="text-[12px] text-[#0f2260] leading-[18px]">JC</span>
+              </div>
+              <span class="text-[16px] font-semibold text-white truncate">
+                {{ identitasForm.appName || 'Jogja Center' }}
+              </span>
+            </div>
+            <span class="text-[14px] font-medium text-white shrink-0">Dashboard publik</span>
           </div>
 
-          <div class="bg-white p-3.5 rounded-lg border border-slate-200 space-y-2">
-            <div class="text-xs font-bold text-slate-900">Ringkasan layanan publik</div>
-            <p class="text-[11px] text-slate-500">Data diperbarui 5 menit lalu</p>
-            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+          <div class="p-[24px] flex flex-col gap-[16px]">
+            <div class="flex items-center justify-between gap-2">
               <div>
-                <div class="text-xs font-bold text-slate-900">24</div>
-                <div class="text-[10px] text-slate-400">Dashboard</div>
+                <div class="text-[16px] font-semibold leading-[24px]">Ringkasan layanan publik</div>
+                <p class="text-[12px] text-slate-500 leading-[18px]">Data diperbarui 5 menit lalu</p>
               </div>
-              <div>
-                <div class="text-xs font-bold text-slate-900">18</div>
-                <div class="text-[10px] text-slate-400">Sumber data</div>
+              <span class="bg-[#eaf8f2] text-[#16815d] text-[12px] leading-[18px] px-[8px] py-[4px] rounded-full shrink-0">
+                Aktif
+              </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-[12px]">
+              <div class="bg-white border border-[#e2e8f0] rounded-[8px] p-[12px] flex flex-col gap-[4px]">
+                <div class="text-[12px] text-[#64748b] leading-[18px]">Dashboard aktif</div>
+                <div class="text-[20px] font-bold text-[#0f2260]">24</div>
               </div>
-              <div>
-                <div class="text-xs font-bold text-slate-900">12,4K</div>
-                <div class="text-[10px] text-slate-400">Kunjungan</div>
+              <div class="bg-white border border-[#e2e8f0] rounded-[8px] p-[12px] flex flex-col gap-[4px]">
+                <div class="text-[12px] text-[#64748b] leading-[18px]">Sumber data</div>
+                <div class="text-[20px] font-bold text-[#0f2260]">18</div>
+              </div>
+              <div class="bg-white border border-[#e2e8f0] rounded-[8px] p-[12px] flex flex-col gap-[4px]">
+                <div class="text-[12px] text-[#64748b] leading-[18px]">Kunjungan</div>
+                <div class="text-[20px] font-bold text-[#0f2260]">12,4K</div>
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- Dynamic Button States -->
-          <div class="space-y-1.5 pt-1">
-            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">State tombol</span>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                class="px-3 py-1.5 rounded-md text-white text-xs font-semibold shadow-xs"
-                :style="{ backgroundColor: warnaForm.secondary }"
-              >
-                Aksi utama
-              </button>
-              <button
-                type="button"
-                class="px-3 py-1.5 rounded-md text-xs font-semibold border border-slate-200 bg-white text-slate-600"
-              >
-                Hover
-              </button>
-              <button
-                type="button"
-                disabled
-                class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-400 cursor-not-allowed"
-              >
-                Disabled
-              </button>
-            </div>
+        <!-- Dynamic Button States (Figma 353:50119) -->
+        <div class="space-y-3">
+          <span class="text-[14px] font-medium text-slate-900 leading-[20px] block">State tombol</span>
+          <div class="grid grid-cols-3 gap-[12px]">
+            <button
+              type="button"
+              class="h-[48px] rounded-[8px] text-white text-[14px] font-medium flex items-center justify-center"
+              :style="{ backgroundColor: warnaForm.secondary }"
+            >
+              Aksi utama
+            </button>
+            <button
+              type="button"
+              class="h-[48px] rounded-[8px] text-[14px] font-medium bg-[#183278] text-white flex items-center justify-center"
+            >
+              Hover
+            </button>
+            <button
+              type="button"
+              disabled
+              class="h-[48px] rounded-[8px] text-[14px] font-medium bg-[#e2e8f0] text-[#64748b] flex items-center justify-center cursor-not-allowed"
+            >
+              Disabled
+            </button>
           </div>
+        </div>
+
+        <!-- Validation Notice (Figma 353:50125) -->
+        <div
+          v-if="!colorHexValid"
+          class="bg-[#fff1f0] rounded-[8px] p-[12px] flex items-center gap-[8px] text-[12px] text-[#d33027]"
+        >
+          <AlertTriangle class="size-4 text-[#d33027] shrink-0" />
+          <span>Perbaiki nilai warna aksen agar tombol Simpan dapat digunakan.</span>
         </div>
       </div>
     </div>
 
-    <!-- TAB 3: HOME (Banner) (Exact Hi-Fi v2 node 159:51622) -->
+    <!-- TAB 3: HOME (Banner) (Exact Hi-Fi v2 node 353:49903) -->
     <div v-else-if="activeTab === 'banner'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <!-- Left: Form Konten Home Banner -->
-      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
+      <!-- Left: Form Konten Home -->
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-[20px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div>
-          <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Banner halaman utama</h2>
+          <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Konten Home</h2>
           <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">
             Pastikan pesan singkat, jelas, dan relevan dengan layanan publik.
           </p>
@@ -1046,7 +1207,12 @@ async function handleSave() {
         <!-- Banner Image Upload -->
         <div
           @click="triggerBannerUpload"
-          class="p-4 rounded-[8px] border border-dashed border-slate-200 bg-[#f8fafc] text-center space-y-2 cursor-pointer hover:bg-slate-100/70 transition relative"
+          :class="[
+            'p-4 rounded-[8px] border border-dashed text-center space-y-2 cursor-pointer transition relative',
+            uploadErrorMessage
+              ? 'border-[#d33027] bg-[#fff1f0]'
+              : 'border-slate-200 bg-[#f8fafc] hover:bg-slate-100/70',
+          ]"
         >
           <input
             type="file"
@@ -1063,7 +1229,7 @@ async function handleSave() {
             <div class="size-9 rounded-full bg-[#eef4ff] flex items-center justify-center text-[#2952cc] mx-auto">
               <UploadCloud class="size-[18px]" />
             </div>
-            <div class="text-[14px] font-medium text-slate-900">Gambar banner</div>
+            <div class="text-[14px] font-medium text-slate-900">Unggah atau ganti gambar</div>
             <p class="text-[12px] text-slate-500">
               Format PNG, JPG, WebP. Maksimal 2 MB. Rasio rekomendasi 16:9 atau 1200×675 px.
             </p>
@@ -1074,25 +1240,20 @@ async function handleSave() {
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-[14px] font-medium text-slate-900">Judul banner</label>
-            <span class="text-[12px] text-slate-500">{{ bannerForm.title?.length ?? 0 }}/100 karakter</span>
-          </div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Judul</label>
           <input
             v-model="bannerForm.title"
             @input="markDirty"
             type="text"
             required
-            maxlength="100"
+            maxlength="70"
             class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           />
+          <span class="text-[12px] text-slate-500 mt-1 block">Maksimal 70 karakter.</span>
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-[14px] font-medium text-slate-900">Deskripsi banner</label>
-            <span class="text-[12px] text-slate-500">{{ bannerForm.description?.length ?? 0 }}/300 karakter</span>
-          </div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Deskripsi</label>
           <textarea
             v-model="bannerForm.description"
             @input="markDirty"
@@ -1100,45 +1261,64 @@ async function handleSave() {
             maxlength="300"
             class="w-full p-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           ></textarea>
+          <span class="text-[12px] text-slate-500 mt-1 block">
+            {{ bannerForm.description?.length ?? 0 }}/300 karakter
+          </span>
         </div>
 
-        <div>
-          <label class="block text-[14px] font-medium text-slate-900 mb-1">Label tombol aksi</label>
-          <input
-            v-model="bannerForm.ctaText"
-            @input="markDirty"
-            type="text"
-            maxlength="30"
-            placeholder="Lihat Dashboard"
-            class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-          />
-        </div>
-
-        <div class="pt-3 border-t border-slate-200 flex items-center justify-between">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <span class="text-[14px] font-medium text-slate-900 block">Tampilkan banner di halaman utama</span>
-            <span class="text-[12px] text-slate-500">Nonaktifkan jika ingin menyembunyikan banner dari pengunjung.</span>
+            <label class="block text-[14px] font-medium text-slate-900 mb-1">Teks CTA</label>
+            <input
+              v-model="bannerForm.ctaText"
+              @input="markDirty"
+              type="text"
+              maxlength="30"
+              placeholder="Lihat Dashboard"
+              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+            />
           </div>
-          <button
-            type="button"
-            @click="bannerForm.isEnabled = !bannerForm.isEnabled; markDirty()"
-            :class="[
-              'w-11 h-6 rounded-full transition-colors relative cursor-pointer shrink-0',
-              bannerForm.isEnabled ? 'bg-[#2952cc]' : 'bg-slate-200',
-            ]"
-          >
+          <div>
+            <label class="block text-[14px] font-medium text-slate-900 mb-1">Tautan CTA</label>
+            <input
+              v-model="bannerForm.ctaLink"
+              @input="markDirty"
+              type="text"
+              maxlength="200"
+              placeholder="/dashboard"
+              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+            />
+          </div>
+        </div>
+
+        <div class="pt-1 flex flex-col gap-2">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              v-model="bannerForm.isEnabled"
+              @change="markDirty"
+              class="sr-only"
+            />
             <span
               :class="[
-                'w-4 h-4 rounded-full bg-white transition-transform block absolute top-1',
-                bannerForm.isEnabled ? 'left-6' : 'left-1',
+                'size-[20px] rounded-[4px] border flex items-center justify-center transition-colors shrink-0',
+                bannerForm.isEnabled
+                  ? 'bg-[#2952cc] border-[#2952cc]'
+                  : 'bg-white border-slate-300',
               ]"
-            ></span>
-          </button>
+            >
+              <Check v-if="bannerForm.isEnabled" class="size-3 text-white stroke-[3]" />
+            </span>
+            <span class="text-[14px] font-normal text-slate-900">Tampilkan banner di halaman utama</span>
+          </label>
+          <span class="text-[12px] text-slate-500">
+            Jika dinonaktifkan, halaman utama akan langsung menampilkan daftar dashboard.
+          </span>
         </div>
       </div>
 
-      <!-- Right: Preview Desktop Banner -->
-      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
+      <!-- Right: Preview Desktop Banner (Figma 353:49956) -->
+      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-[12px] p-[20px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Preview desktop</h2>
@@ -1154,33 +1334,48 @@ async function handleSave() {
           </span>
         </div>
 
-        <div class="rounded-[12px] border border-slate-200 overflow-hidden shadow-xs bg-slate-900 text-white">
-          <div class="px-3 py-2 bg-slate-800 text-[11px] text-slate-400 font-mono flex items-center gap-1.5 border-b border-slate-700">
-            <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
-            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
-            <span class="ml-2">jogjacenter.jogjaprov.go.id</span>
+        <div class="rounded-[12px] border border-slate-200 overflow-hidden bg-white">
+          <div class="h-[36px] px-3 bg-[#f1f5f9] flex items-center gap-1.5 border-b border-slate-200">
+            <span class="w-2 h-2 rounded-[4px] bg-[#ef4444]"></span>
+            <span class="w-2 h-2 rounded-[4px] bg-[#f59e0b]"></span>
+            <span class="w-2 h-2 rounded-[4px] bg-[#22c55e]"></span>
+            <div class="ml-2 flex-1 h-[22px] bg-white rounded-[4px] px-2.5 flex items-center text-[11px] text-slate-500 truncate">
+              jogjacenter.jogjaprov.go.id
+            </div>
           </div>
 
-          <!-- Mini Hero Area with preview of the banner image -->
-          <div class="p-6 bg-gradient-to-r from-[#0f2260] via-blue-900 to-indigo-900 space-y-4">
-            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div class="space-y-2 min-w-0 flex-1">
-                <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold tracking-wider uppercase bg-blue-500/20 text-blue-300 border border-blue-400/30">
-                  PORTAL DATA TERPADU
-                </span>
-                <h4 class="text-base font-extrabold leading-tight tracking-tight">{{ bannerForm.title }}</h4>
-                <p class="text-xs text-blue-100/80 leading-relaxed max-w-sm">{{ bannerForm.description }}</p>
+          <!-- Public mini navbar -->
+          <div
+            class="h-[52px] px-4 flex items-center justify-between text-white"
+            :style="{ backgroundColor: warnaForm.primary || '#0f2260' }"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="size-[28px] rounded-full bg-[#c9971c] flex items-center justify-center shrink-0">
+                <span class="text-[12px] text-[#0f2260]">JC</span>
+              </div>
+              <span class="text-[16px] font-semibold text-white truncate">
+                {{ identitasForm.appName || 'Jogja Center' }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Light #f8fafc Mini Hero Area preserving uploaded/fallback Tugu image -->
+          <div class="p-5 sm:p-6 bg-[#f8fafc] min-h-[240px] flex items-center">
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 w-full">
+              <div class="space-y-2.5 min-w-0 flex-1">
+                <h4 class="text-[15px] font-semibold text-slate-900 leading-snug">{{ bannerForm.title }}</h4>
+                <p class="text-[11px] text-slate-600 leading-relaxed">{{ bannerForm.description }}</p>
                 <div>
                   <button
                     type="button"
-                    class="px-4 py-2 rounded-lg bg-[#2952cc] text-white text-xs font-semibold shadow-xs"
+                    class="px-3.5 py-2 rounded-[4px] text-white text-[11px] font-medium"
+                    :style="{ backgroundColor: warnaForm.secondary || '#2952cc' }"
                   >
-                    {{ bannerForm.ctaText }}
+                    {{ bannerForm.ctaText || 'Lihat Dashboard' }} →
                   </button>
                 </div>
               </div>
-              <div class="w-28 h-20 rounded-lg overflow-hidden shrink-0 border border-white/20 shadow-xs bg-slate-800">
+              <div class="w-36 h-24 sm:w-44 sm:h-28 rounded-[8px] overflow-hidden shrink-0">
                 <img
                   :src="bannerForm.imageUrl || tuguDefault"
                   alt="Banner"
@@ -1190,13 +1385,21 @@ async function handleSave() {
             </div>
           </div>
         </div>
+
+        <!-- Recommendation banner (Figma 353:50010) -->
+        <div class="bg-[#eef4ff] rounded-[8px] p-[12px] flex items-center gap-[8px] w-full text-[#475569]">
+          <ImageIcon class="size-4 text-[#2952cc] shrink-0" />
+          <p class="text-[12px] leading-[18px]">
+            Rekomendasi: JPG/WebP, 1920×720 px, fokus objek berada di sisi kanan.
+          </p>
+        </div>
       </div>
     </div>
 
-    <!-- TAB 4: FOOTER (Exact Hi-Fi v2 node 159:51519) -->
+    <!-- TAB 4: FOOTER (Exact Hi-Fi v2 node 353:49800) -->
     <div v-else-if="activeTab === 'footer'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <!-- Left: Form Footer (Figma node 159:51551) -->
-      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-[20px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div>
           <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Informasi footer</h2>
           <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">
@@ -1269,6 +1472,32 @@ async function handleSave() {
           </div>
         </div>
 
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-[14px] font-medium text-slate-900 mb-1">Instagram</label>
+            <input
+              v-model="footerForm.instagram"
+              @input="markDirty"
+              type="text"
+              placeholder="https://instagram.com/humas_jogja"
+              maxlength="255"
+              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+            />
+          </div>
+
+          <div>
+            <label class="block text-[14px] font-medium text-slate-900 mb-1">YouTube</label>
+            <input
+              v-model="footerForm.youtube"
+              @input="markDirty"
+              type="text"
+              placeholder="https://youtube.com/@PemdaDIY"
+              maxlength="255"
+              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+            />
+          </div>
+        </div>
+
         <div class="bg-slate-200 h-px w-full my-1"></div>
 
         <div>
@@ -1287,8 +1516,8 @@ async function handleSave() {
         </div>
       </div>
 
-      <!-- Right: Preview Footer (Exact Hi-Fi v2 node 159:51570) -->
-      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
+      <!-- Right: Preview Footer (Exact Hi-Fi v2 node 353:49851) -->
+      <div class="lg:col-span-5 bg-white border border-slate-200 rounded-[12px] p-[20px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
         <div class="flex items-center justify-between">
           <div>
             <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Preview footer</h2>
@@ -1299,7 +1528,7 @@ async function handleSave() {
           </span>
         </div>
 
-        <!-- Website footer preview (Figma node 159:51577) -->
+        <!-- Website footer preview (Figma node 353:49858) -->
         <div
           class="flex flex-col items-start overflow-hidden rounded-[12px] w-full text-white transition-colors"
           :style="{ backgroundColor: warnaForm.primary || '#0f2260' }"
@@ -1309,7 +1538,7 @@ async function handleSave() {
             <div class="flex flex-col gap-3 items-start w-full">
               <div class="flex gap-3 items-center">
                 <div class="bg-[#c9971c] flex items-center justify-center rounded-full size-10 shrink-0">
-                  <span class="text-[#0f2260] text-[12px] font-bold">JC</span>
+                  <span class="text-[#0f2260] text-[12px] font-normal leading-[18px]">JC</span>
                 </div>
                 <p class="font-bold text-[18px] text-white whitespace-nowrap">
                   {{ footerForm.title || 'Jogja Center' }}
@@ -1318,6 +1547,14 @@ async function handleSave() {
               <p class="text-[12px] text-[#e2e8f0] leading-[18px]">
                 {{ footerForm.description || 'Portal data terpadu untuk mendukung transparansi dan layanan publik Daerah Istimewa Yogyakarta.' }}
               </p>
+              <div class="flex gap-[8px] items-start">
+                <div class="bg-[#183278] flex items-center justify-center rounded-full size-[32px] shrink-0">
+                  <Instagram class="size-[15px] text-white" />
+                </div>
+                <div class="bg-[#183278] flex items-center justify-center rounded-full size-[32px] shrink-0">
+                  <Youtube class="size-[15px] text-white" />
+                </div>
+              </div>
             </div>
 
             <!-- Contact -->
@@ -1357,15 +1594,15 @@ async function handleSave() {
           </div>
         </div>
 
-        <!-- Accessibility banner (Figma node 159:51609) -->
+        <!-- Accessibility banner (Figma node 353:49890) -->
         <div class="bg-[#eaf8f2] flex gap-2 items-center p-3 rounded-[8px] w-full text-[#16815d]">
-          <CheckCircle2 class="size-4 shrink-0 text-[#16815d]" />
+          <BadgeCheck class="size-4 shrink-0 text-[#16815d]" />
           <p class="text-[12px]">Kontras teks footer memenuhi standar WCAG AA.</p>
         </div>
       </div>
     </div>
 
-    <!-- TAB 5: METADATA (Exact Hi-Fi v2 node 159:51438) -->
+    <!-- TAB 5: METADATA (Exact Hi-Fi v2 node 353:49719) -->
     <div v-else-if="activeTab === 'metadata'" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       <!-- Left: Form Metadata -->
       <div class="lg:col-span-7 bg-white border border-slate-200 rounded-[12px] p-6 shadow-[0px_4px_16px_0px_rgba(15,23,42,0.05)] flex flex-col gap-4">
@@ -1377,10 +1614,7 @@ async function handleSave() {
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-[14px] font-medium text-slate-900">Judul (Title)</label>
-            <span class="text-[12px] text-slate-500">{{ metadataForm.title?.length ?? 0 }}/60 karakter</span>
-          </div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Judul</label>
           <input
             v-model="metadataForm.title"
             @input="markDirty"
@@ -1388,13 +1622,11 @@ async function handleSave() {
             maxlength="60"
             class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           />
+          <span class="text-[12px] text-slate-500 mt-1 block">{{ metadataForm.title?.length ?? 0 }}/60 karakter</span>
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-[14px] font-medium text-slate-900">Deskripsi (Description)</label>
-            <span class="text-[12px] text-slate-500">{{ metadataForm.description?.length ?? 0 }}/160 karakter</span>
-          </div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Description</label>
           <textarea
             v-model="metadataForm.description"
             @input="markDirty"
@@ -1402,10 +1634,11 @@ async function handleSave() {
             maxlength="160"
             class="w-full p-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           ></textarea>
+          <span class="text-[12px] text-slate-500 mt-1 block">{{ metadataForm.description?.length ?? 0 }}/160 karakter</span>
         </div>
 
         <div>
-          <label class="block text-[14px] font-medium text-slate-900 mb-1">Kata Kunci (Keywords)</label>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Keywords</label>
           <input
             v-model="metadataForm.keywords"
             @input="markDirty"
@@ -1413,7 +1646,7 @@ async function handleSave() {
             maxlength="255"
             class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           />
-          <span class="text-[12px] text-slate-500 mt-1 block">Pisahkan setiap kata kunci dengan koma (maks. 255 karakter).</span>
+          <span class="text-[12px] text-slate-500 mt-1 block">Pisahkan setiap kata kunci dengan koma.</span>
         </div>
       </div>
 
@@ -1424,33 +1657,39 @@ async function handleSave() {
           <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">Perkiraan tampilan di Google pada perangkat desktop.</p>
         </div>
 
-        <div class="p-4 rounded-[8px] border border-slate-200 bg-white space-y-1">
-          <div class="flex items-center gap-2 text-[11px] text-slate-600">
-            <div class="size-4 rounded bg-[#2952cc] text-white flex items-center justify-center font-bold text-[8px]">JC</div>
-            <span class="font-semibold text-slate-800">Jogja Center</span>
-            <span class="text-slate-400">› https://jogjacenter.jogjaprov.go.id</span>
+        <div class="p-[24px] rounded-[12px] border border-slate-200 bg-white space-y-[8px]">
+          <div class="flex items-center gap-[12px]">
+            <div class="size-[28px] rounded-full bg-[#fbf3dc] text-[#7a5600] flex items-center justify-center font-normal text-[12px] leading-[18px] shrink-0">JC</div>
+            <div class="flex flex-col min-w-0">
+              <span class="text-[14px] leading-[22px] text-[#0f172a] font-normal">Jogja Center</span>
+              <span class="text-[12px] leading-[18px] text-[#475569] truncate">https://jogjacenter.jogjaprov.go.id</span>
+            </div>
           </div>
-          <h4 class="text-sm font-semibold text-blue-700 hover:underline cursor-pointer">
+          <h4 class="text-[20px] font-medium leading-[28px] text-[#1a0dab] hover:underline cursor-pointer">
             {{ metadataForm.title }}
           </h4>
-          <p class="text-[12px] text-slate-600 leading-relaxed">
+          <p class="text-[14px] text-[#475569] leading-[22px]">
             {{ metadataForm.description }}
           </p>
         </div>
 
-        <div class="pt-2">
-          <h2 class="text-[16px] font-semibold text-slate-900 leading-[24px]">Preview saat dibagikan</h2>
-          <p class="text-[12px] text-slate-500 leading-[18px] mt-0.5">Tampilan tautan OpenGraph saat dibagikan ke media sosial.</p>
-        </div>
+        <div class="flex flex-col gap-[12px]">
+          <p class="text-[14px] font-medium text-[#0f172a] leading-[20px]">Preview saat dibagikan</p>
 
-        <div class="rounded-[12px] border border-slate-200 overflow-hidden bg-slate-50">
-          <div class="h-24 bg-gradient-to-r from-blue-700 to-indigo-800 flex items-center justify-center text-white text-xs font-bold">
-            DATA TERBUKA DIY • Jogja Center
-          </div>
-          <div class="p-3 bg-white space-y-1">
-            <span class="text-[10px] font-bold text-slate-400 uppercase">JOGJACENTER.JOGJAPROV.GO.ID</span>
-            <div class="text-xs font-bold text-slate-900 truncate">{{ metadataForm.title }}</div>
-            <p class="text-[11px] text-slate-500 line-clamp-2">{{ metadataForm.description }}</p>
+          <div class="rounded-[12px] border border-slate-200 overflow-hidden bg-white">
+            <div class="h-[150px] bg-[#0f2260] p-[24px] flex flex-col gap-[8px] items-start justify-center">
+              <span class="bg-[#c9971c] text-[#0f2260] text-[12px] leading-[18px] px-[8px] py-[4px] rounded-full inline-block">
+                DATA TERBUKA DIY
+              </span>
+              <p class="text-[22px] font-bold text-white leading-[28px] max-w-[360px]">
+                Data Jogja dalam satu portal
+              </p>
+            </div>
+            <div class="p-[16px] bg-[#f8fafc] space-y-1">
+              <span class="text-[12px] text-[#64748b] uppercase block">JOGJACENTER.JOGJAPROV.GO.ID</span>
+              <div class="text-[16px] font-semibold text-slate-900 truncate">{{ metadataForm.title }}</div>
+              <p class="text-[12px] text-[#475569] line-clamp-2">{{ metadataForm.description }}</p>
+            </div>
           </div>
         </div>
       </div>
@@ -1465,24 +1704,26 @@ async function handleSave() {
 
       <div class="flex items-center gap-3 justify-end">
         <button
+          v-if="hasPermission('preferensi', 'ubah') || hasPermission('preferensi', 'buat')"
           type="button"
           @click="handleResetCurrentTab"
-          class="h-[48px] px-6 rounded-[8px] bg-[#183278] hover:bg-[#0f2260] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center shadow-xs"
+          class="w-[144px] h-[48px] rounded-[8px] bg-[#183278] hover:bg-[#0f2260] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center shadow-xs"
         >
           Reset default
         </button>
         <button
           type="button"
           @click="handleCancel"
-          class="h-[48px] px-6 rounded-[8px] bg-[#d33027] hover:bg-[#b8261e] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center shadow-xs"
+          class="w-[104px] h-[48px] rounded-[8px] bg-[#d33027] hover:bg-[#b8261e] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center shadow-xs"
         >
           Batal
         </button>
         <button
+          v-if="hasPermission('preferensi', 'ubah') || hasPermission('preferensi', 'buat')"
           type="button"
           @click="handleSave"
           :disabled="isSaving || isUploadingAny || (!colorHexValid && activeTab === 'warna')"
-          class="h-[48px] px-7 rounded-[8px] bg-[#2952cc] hover:bg-blue-700 text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center disabled:opacity-50 shadow-xs"
+          class="w-[120px] h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center disabled:bg-[#e2e8f0] disabled:text-[#64748b] disabled:hover:bg-[#e2e8f0] disabled:cursor-not-allowed shadow-xs"
         >
           <Loader2 v-if="isSaving" class="size-4 animate-spin mr-2" />
           <span>{{ isSaving ? 'Menyimpan...' : 'Simpan' }}</span>

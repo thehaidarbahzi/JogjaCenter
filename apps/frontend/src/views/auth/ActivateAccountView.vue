@@ -32,8 +32,18 @@ const invitationToken =
   (route.query.id as string) ||
   ''
 
-onMounted(() => {
+onMounted(async () => {
   if (!invitationToken) {
+    flowState.value = 'expired'
+    return
+  }
+
+  try {
+    const res = await authService.validateInvitation(invitationToken)
+    if (!res?.valid) {
+      flowState.value = 'expired'
+    }
+  } catch {
     flowState.value = 'expired'
   }
 })
@@ -80,7 +90,11 @@ async function handleSubmit() {
   } catch (error: any) {
     console.error('Activation failed:', error)
     const status = error.response?.status
-    const msg = error.response?.data?.message
+    const errors = error.response?.data?.errors
+    const firstFieldError =
+      errors && typeof errors === 'object' ? Object.values(errors).flat()[0] : null
+    const msg =
+      (typeof firstFieldError === 'string' && firstFieldError) || error.response?.data?.message
     if (status === 404 || status === 410) {
       flowState.value = 'expired'
     } else {

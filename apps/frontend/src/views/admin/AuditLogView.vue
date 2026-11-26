@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import {
   ChevronDown,
   ChevronLeft,
@@ -7,7 +7,7 @@ import {
   ArrowUpRight,
   RotateCw,
 } from 'lucide-vue-next'
-import { activityLogService, type ActivityLogItem } from '@/services/activityLogService'
+import { activityLogService, type ActivityLogFilter, type ActivityLogItem } from '@/services/activityLogService'
 
 export interface LogItem {
   id: number
@@ -25,88 +25,18 @@ export interface LogItem {
   afterJson?: Record<string, any>
 }
 
-const defaultMockLogs: LogItem[] = [
-  {
-    id: 1,
-    code: 'LOG-0001',
-    name: 'Dimas Pratama',
-    email: 'dimas@jogjakota.go.id',
-    role: 'Superadmin',
-    activity: 'Menguji koneksi Superset Produksi',
-    module: 'Superset',
-    time: '30 Sep, 10.42.18',
-    fullTimestamp: '30 September 2026, 10.42.18 WIB',
-    device: 'Chrome 128 • Windows 11 • Perangkat terkelola',
-    ip: '10.12.8.45 • Jaringan internal Pemkot Yogyakarta',
-    beforeJson: {
-      host: 'https://bi.jogjakota.go.id',
-      status: 'idle',
-    },
-    afterJson: {
-      host: 'https://bi.jogjakota.go.id',
-      status: 'connected',
-      latency_ms: 42,
-    },
-  },
-  {
-    id: 2,
-    code: 'LOG-0002',
-    name: 'Sinta Maharani',
-    email: 'sinta@jogjakota.go.id',
-    role: 'Admin',
-    activity: 'Memperbarui izin Admin Konten',
-    module: 'Hak Akses',
-    time: '30 Sep, 10.36.02',
-    fullTimestamp: '30 September 2026, 10.36.02 WIB',
-    device: 'Chrome 128 • Windows 11 • Perangkat terkelola',
-    ip: '10.12.8.41 • Jaringan internal Pemkot Yogyakarta',
-    beforeJson: {
-      role: 'Admin',
-      module: 'Superset',
-      permissions: ['lihat', 'buat', 'ubah'],
-      scope: 'workspace:pariwisata',
-    },
-    afterJson: {
-      role: 'Admin',
-      module: 'Superset',
-      permissions: ['lihat', 'buat', 'ubah', 'uji_koneksi'],
-      scope: 'workspace:pariwisata',
-    },
-  },
-  {
-    id: 3,
-    code: 'LOG-0003',
-    name: 'Raka Wicaksana',
-    email: 'raka@jogjakota.go.id',
-    role: 'User',
-    activity: 'Melihat dashboard pariwisata',
-    module: 'Dashboard',
-    time: '30 Sep, 10.21.44',
-    fullTimestamp: '30 September 2026, 10.21.44 WIB',
-    device: 'Firefox 130 • macOS Sonoma • Kantor Dinas',
-    ip: '10.12.8.19 • Jaringan internal Pemkot Yogyakarta',
-    beforeJson: {
-      dashboard_id: 104,
-      title: 'Uji Coba Indikator',
-      status: 'Draft',
-    },
-    afterJson: {
-      dashboard_id: 104,
-      action: 'viewed',
-    },
-  },
-]
-
 const logs = ref<LogItem[]>([])
 const isLoading = ref(false)
+const fetchError = ref('')
 const currentPage = ref(1)
+const perPage = 20
 const totalItems = ref(0)
 const totalPages = ref(1)
 
 const searchQuery = ref('')
 const selectedRole = ref('Semua role')
 const selectedModule = ref('Semua modul')
-const selectedDateRange = ref('24–30 Sep 2026')
+const selectedDateRange = ref('Semua tanggal')
 
 const activeDetailLog = ref<LogItem | null>(null)
 
@@ -142,17 +72,18 @@ function formatFullTimestamp(isoStr: string) {
 }
 
 function mapApiLogToItem(apiLog: ActivityLogItem): LogItem {
-  let roleName = 'User'
+  let roleName = '—'
   if (apiLog.causer?.roles && Array.isArray(apiLog.causer.roles) && apiLog.causer.roles.length > 0) {
-    const firstRole = typeof apiLog.causer.roles[0] === 'string'
-      ? apiLog.causer.roles[0]
-      : (apiLog.causer.roles[0] as any).name
-    const rLower = (firstRole || '').toLowerCase().replace(/\s+/g, '')
-    if (rLower === 'superadmin') roleName = 'Superadmin'
-    else if (rLower === 'admin') roleName = 'Admin'
-    else roleName = 'User'
-  } else if (apiLog.causer) {
-    roleName = 'Admin'
+    const roleStrings = apiLog.causer.roles
+      .map((r: any) => (typeof r === 'string' ? r : r.name))
+      .filter(Boolean)
+    const lowerRoles = roleStrings.map((r: string) => r.toLowerCase().replace(/\s+/g, ''))
+    if (lowerRoles.includes('superadmin')) roleName = 'Superadmin'
+    else if (lowerRoles.includes('admin')) roleName = 'Admin'
+    else if (lowerRoles.includes('user')) roleName = 'User'
+    else if (roleStrings[0]) roleName = roleStrings[0]
+  } else if (!apiLog.causer) {
+    roleName = 'Sistem'
   }
 
   const modName = apiLog.log_name
@@ -169,54 +100,107 @@ function mapApiLogToItem(apiLog: ActivityLogItem): LogItem {
     module: modName,
     time: formatTime(apiLog.created_at),
     fullTimestamp: formatFullTimestamp(apiLog.created_at),
-    device: (apiLog.properties as any)?.device || 'Chrome 128 • Windows 11',
-    ip: (apiLog.properties as any)?.ip || '10.12.8.45 • Jaringan internal',
+    device: (apiLog.properties as any)?.device || '—',
+    ip: (apiLog.properties as any)?.ip || '—',
     beforeJson: apiLog.attribute_changes?.old || (apiLog.properties as any)?.old || undefined,
     afterJson: apiLog.attribute_changes?.attributes || (apiLog.properties as any)?.attributes || apiLog.properties || undefined,
   }
 }
 
+function formatDateYmd(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function resolveDateRangeParams(): { from?: string; to?: string } {
+  const now = new Date()
+  const to = formatDateYmd(now)
+
+  if (selectedDateRange.value === 'Hari Ini') {
+    return { from: to, to }
+  }
+  if (selectedDateRange.value === '7 Hari Terakhir') {
+    const start = new Date(now)
+    start.setDate(now.getDate() - 6)
+    return { from: formatDateYmd(start), to }
+  }
+  if (selectedDateRange.value === '30 Hari Terakhir') {
+    const start = new Date(now)
+    start.setDate(now.getDate() - 29)
+    return { from: formatDateYmd(start), to }
+  }
+  if (selectedDateRange.value === 'Bulan Ini') {
+    const start = new Date(now.getFullYear(), now.getMonth(), 1)
+    return { from: formatDateYmd(start), to }
+  }
+  return {}
+}
+
 async function fetchLogs() {
   isLoading.value = true
+  fetchError.value = ''
   try {
-    const res = await activityLogService.getLogs({
-      per_page: 20,
-    })
-    if (res && res.data && Array.isArray(res.data)) {
-      logs.value = res.data.map(mapApiLogToItem)
-      totalItems.value = res.meta?.total || res.data.length
-      totalPages.value = res.meta?.last_page || 1
-      currentPage.value = res.meta?.current_page || 1
+    const params: ActivityLogFilter = {
+      per_page: perPage,
+      page: currentPage.value,
     }
-  } catch (err) {
+    if (searchQuery.value.trim()) {
+      params.search = searchQuery.value.trim()
+    }
+    if (selectedRole.value !== 'Semua role') {
+      params.role = selectedRole.value
+    }
+    if (selectedModule.value !== 'Semua modul') {
+      params.log_name = selectedModule.value.toLowerCase()
+    }
+    const { from, to } = resolveDateRangeParams()
+    if (from) params.from = from
+    if (to) params.to = to
+
+    const res = await activityLogService.getLogs(params)
+    if (res && Array.isArray(res.data)) {
+      logs.value = res.data.map(mapApiLogToItem)
+      totalItems.value = res.meta?.total ?? res.data.length
+      totalPages.value = Math.max(1, res.meta?.last_page ?? 1)
+      currentPage.value = res.meta?.current_page ?? currentPage.value
+    } else {
+      logs.value = []
+      totalItems.value = 0
+      totalPages.value = 1
+    }
+  } catch (err: any) {
     console.warn('Gagal memuat log aktivitas dari backend:', err)
+    logs.value = []
+    fetchError.value = err?.response?.data?.message || 'Gagal memuat data log aktivitas dari server.'
   } finally {
     isLoading.value = false
   }
 }
 
-onMounted(() => {
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+watch([selectedRole, selectedModule, selectedDateRange], () => {
+  currentPage.value = 1
   fetchLogs()
 })
 
-const filteredLogs = computed(() => {
-  return logs.value.filter((item) => {
-    const q = searchQuery.value.trim().toLowerCase()
-    const matchesSearch =
-      !q ||
-      item.name.toLowerCase().includes(q) ||
-      item.activity.toLowerCase().includes(q) ||
-      item.email.toLowerCase().includes(q)
+watch(searchQuery, () => {
+  if (searchDebounceTimer) clearTimeout(searchDebounceTimer)
+  searchDebounceTimer = setTimeout(() => {
+    currentPage.value = 1
+    fetchLogs()
+  }, 300)
+})
 
-    const matchesRole =
-      selectedRole.value === 'Semua role' ||
-      item.role.toLowerCase().replace(/\s+/g, '') === selectedRole.value.toLowerCase().replace(/\s+/g, '')
+function goToPage(page: number) {
+  if (page < 1 || page > totalPages.value || page === currentPage.value) return
+  currentPage.value = page
+  fetchLogs()
+}
 
-    const matchesMod =
-      selectedModule.value === 'Semua modul' || item.module.toLowerCase() === selectedModule.value.toLowerCase()
-
-    return matchesSearch && matchesRole && matchesMod
-  })
+onMounted(() => {
+  fetchLogs()
 })
 
 function openDetail(log: LogItem) {
@@ -230,9 +214,9 @@ function closeDetail() {
 
 <template>
   <div class="space-y-[24px] max-w-[1200px]">
-    <!-- Detail View Mode (Figma 1:6123) -->
+    <!-- Detail View Mode (Figma 353:51911) -->
     <div v-if="activeDetailLog" class="space-y-[24px]">
-      <div class="flex items-center justify-between">
+      <div class="flex items-center justify-between gap-4">
         <div>
           <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
             Detail Log Aktivitas
@@ -241,91 +225,77 @@ function closeDetail() {
         <button
             type="button"
             @click="closeDetail"
-            class="w-[156px] h-[48px] bg-[#183278] hover:bg-[#0f2260] active:bg-[#0a1845] rounded-[8px] font-medium text-[14px] text-white flex items-center justify-center transition cursor-pointer"
+            class="w-[156px] h-[48px] bg-[#183278] hover:bg-[#0f2260] active:bg-[#0a1845] rounded-[8px] font-medium text-[14px] text-white flex items-center justify-center transition cursor-pointer shrink-0"
         >
-          Kembali ke Log
+          ← Kembali
         </button>
       </div>
 
-      <!-- Ringkasan Info (Figma 1:6129) -->
+      <!-- JSON Diff Card (Figma 353:51951) -->
       <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[24px] space-y-[16px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)]">
-        <h2 class="font-bold text-[18px] text-[#0f172a] leading-[26px]">
-          Ringkasan Peristiwa
+        <h2 class="font-semibold text-[16px] text-[#0f172a] leading-[24px]">
+          Perubahan sebelum dan sesudah
         </h2>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-[16px]">
-          <div>
-            <p class="text-[12px] text-[#64748b]">ID Log</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.code }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Waktu Peristiwa</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.fullTimestamp }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Nama Aktor</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.name }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Email Aktor</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.email }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Role</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.role }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Modul</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.module }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Alamat IP</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.ip }}</p>
-          </div>
-          <div>
-            <p class="text-[12px] text-[#64748b]">Perangkat/Browser</p>
-            <p class="font-medium text-[14px] text-[#0f172a] mt-1">{{ activeDetailLog.device }}</p>
-          </div>
-        </div>
-      </div>
 
-      <!-- JSON Diff Payload Cards (Figma 1:6135) -->
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
-        <!-- Payload Sebelum -->
-        <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[20px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex flex-col h-[320px]">
-          <h3 class="font-medium text-[14px] text-[#0f172a] mb-2">Payload Sebelum (Old State)</h3>
-          <div class="flex-1 bg-[#0f172a] rounded-[8px] p-[16px] overflow-auto font-mono text-[12px] text-[#e2e8f0]">
-            <pre v-if="activeDetailLog.beforeJson">{{ JSON.stringify(activeDetailLog.beforeJson, null, 2) }}</pre>
-            <p v-else class="text-slate-500 italic">Tidak ada snapshot kondisi sebelum aksi (Initial Creation / View Action)</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-[16px]">
+          <!-- Panel Sebelum -->
+          <div class="bg-[#101828] rounded-[8px] overflow-hidden flex flex-col min-h-[290px]">
+            <div class="bg-[#475569] px-[16px] py-[12px] flex items-center justify-between text-white shrink-0">
+              <span class="font-medium text-[14px] leading-[20px]">Sebelum</span>
+              <span class="font-normal text-[12px] leading-[18px]">JSON</span>
+            </div>
+            <div class="flex-1 p-[16px] overflow-auto font-mono text-[12px] leading-[18px] text-[#e2e8f0]">
+              <div v-if="activeDetailLog.beforeJson" class="space-y-[8px]">
+                <div
+                  v-for="(line, idx) in JSON.stringify(activeDetailLog.beforeJson, null, 2).split('\n')"
+                  :key="`before-${idx}`"
+                  class="flex items-start gap-[12px]"
+                >
+                  <span class="w-[4px] self-stretch min-h-[18px] bg-[#64748b] rounded-[2px] shrink-0"></span>
+                  <span class="whitespace-pre-wrap break-words flex-1 min-w-0">{{ line }}</span>
+                </div>
+              </div>
+              <p v-else class="text-slate-400 italic">Tidak ada snapshot kondisi sebelum aksi (Initial Creation / View Action)</p>
+            </div>
           </div>
-        </div>
 
-        <!-- Payload Sesudah -->
-        <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[20px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] flex flex-col h-[320px]">
-          <h3 class="font-medium text-[14px] text-[#0f172a] mb-2">Payload Sesudah (New State)</h3>
-          <div class="flex-1 bg-[#0f172a] rounded-[8px] p-[16px] overflow-auto font-mono text-[12px] text-[#38bdf8]">
-            <pre v-if="activeDetailLog.afterJson">{{ JSON.stringify(activeDetailLog.afterJson, null, 2) }}</pre>
-            <p v-else class="text-slate-500 italic">Tidak ada payload perubahan data</p>
+          <!-- Panel Sesudah -->
+          <div class="bg-[#101828] rounded-[8px] overflow-hidden flex flex-col min-h-[290px]">
+            <div class="bg-[#15803d] px-[16px] py-[12px] flex items-center justify-between text-white shrink-0">
+              <span class="font-medium text-[14px] leading-[20px]">Sesudah</span>
+              <span class="font-normal text-[12px] leading-[18px]">JSON</span>
+            </div>
+            <div class="flex-1 p-[16px] overflow-auto font-mono text-[12px] leading-[18px] text-[#e2e8f0]">
+              <div v-if="activeDetailLog.afterJson" class="space-y-[8px]">
+                <div
+                  v-for="(line, idx) in JSON.stringify(activeDetailLog.afterJson, null, 2).split('\n')"
+                  :key="`after-${idx}`"
+                  class="flex items-start gap-[12px]"
+                >
+                  <span class="w-[4px] self-stretch min-h-[18px] bg-[#15803d] rounded-[2px] shrink-0"></span>
+                  <span class="whitespace-pre-wrap break-words flex-1 min-w-0">{{ line }}</span>
+                </div>
+              </div>
+              <p v-else class="text-slate-400 italic">Tidak ada payload perubahan data</p>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Table Mode (Figma 1:6215) -->
+    <!-- Table Mode (Figma 353:52002) -->
     <div v-else class="space-y-[24px]">
       <!-- Header -->
       <div>
-        <p class="text-[12px] text-[#2952cc] font-normal leading-[18px]">
-          Administrasi / Log Aktivitas
-        </p>
-        <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px] mt-1">
+        <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
           Log Aktivitas
         </h1>
         <p class="text-[14px] text-[#64748b] leading-[22px] mt-1">
-          Daftar seluruh aktivitas penting yang tercatat dalam sistem portal data.
+          Audit perubahan, akses, dan kejadian keamanan di seluruh modul Jogja Center.
         </p>
       </div>
 
-      <!-- Filters (Figma 1:6223) -->
+      <!-- Filters (Figma 353:52011) -->
       <div class="flex flex-wrap items-end gap-[16px]">
         <!-- Search -->
         <div class="w-[464px] max-w-full">
@@ -374,15 +344,16 @@ function closeDetail() {
           </div>
         </div>
 
-        <!-- Rentang Waktu -->
-        <div class="w-[170px]">
-          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Rentang Waktu</label>
+        <!-- Rentang tanggal -->
+        <div class="w-[282px] max-w-full">
+          <label class="block font-medium text-[14px] text-[#0f172a] leading-[20px] mb-1">Rentang tanggal</label>
           <div class="relative">
             <select
                 v-model="selectedDateRange"
                 class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
             >
-              <option value="24–30 Sep 2026">24–30 Sep 2026</option>
+              <option value="Semua tanggal">Semua tanggal</option>
+              <option value="Hari Ini">Hari Ini</option>
               <option value="7 Hari Terakhir">7 Hari Terakhir</option>
               <option value="30 Hari Terakhir">30 Hari Terakhir</option>
               <option value="Bulan Ini">Bulan Ini</option>
@@ -392,20 +363,31 @@ function closeDetail() {
         </div>
       </div>
 
-      <!-- Activity Table (Figma 1:6243) -->
+      <!-- Error Alert -->
+      <div
+        v-if="fetchError"
+        class="p-3.5 rounded-[8px] bg-rose-50 border border-rose-200 text-rose-800 text-[13px] font-medium flex items-center justify-between"
+      >
+        <span>{{ fetchError }}</span>
+        <button type="button" @click="fetchLogs" class="text-[#2952cc] hover:underline font-semibold cursor-pointer">
+          Coba lagi
+        </button>
+      </div>
+
+      <!-- Activity Table (Figma 353:52031) -->
       <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] overflow-hidden">
         <div class="overflow-x-auto">
           <div class="min-w-[1050px]">
             <!-- Header -->
-            <div class="bg-[#f1f5f9] border-t border-b border-[#e2e8f0] h-[44px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
-              <div class="w-[40px] shrink-0">ID</div>
-              <div class="w-[150px] shrink-0">Nama Lengkap</div>
+            <div class="bg-[#f1f5f9] border-b border-[#e2e8f0] h-[44px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
+              <div class="w-[72px] shrink-0">ID</div>
+              <div class="w-[140px] shrink-0">Nama Lengkap</div>
               <div class="w-[150px] shrink-0">Email</div>
               <div class="w-[80px] shrink-0">Role</div>
-              <div class="w-[250px] shrink-0">Aktivitas</div>
+              <div class="w-[240px] shrink-0">Aktivitas</div>
               <div class="w-[110px] shrink-0">Fitur/Modul</div>
               <div class="w-[148px] shrink-0">Waktu</div>
-              <div class="w-[120px] shrink-0 text-center">Aksi</div>
+              <div class="w-[100px] shrink-0">Aksi</div>
             </div>
 
             <!-- Body -->
@@ -414,23 +396,23 @@ function closeDetail() {
                 <RotateCw class="size-[16px] animate-spin inline mr-2" />
                 Memuat data log aktivitas...
               </div>
-              <div v-else-if="filteredLogs.length === 0" class="py-[32px] text-center text-[#64748b] text-[14px]">
+              <div v-else-if="logs.length === 0" class="py-[32px] text-center text-[#64748b] text-[14px]">
                 Tidak ada log aktivitas yang cocok dengan filter.
               </div>
               <div
                   v-else
-                  v-for="log in filteredLogs"
+                  v-for="log in logs"
                   :key="log.id"
-                  class="border-b border-[#e2e8f0] h-[58px] px-[16px] gap-[8px] flex items-center hover:bg-slate-50/70 transition"
+                  class="h-[58px] px-[16px] gap-[8px] flex items-center hover:bg-slate-50/70 transition"
               >
-                <div class="w-[40px] shrink-0 text-[12px] text-[#475569]">{{ log.code }}</div>
-                <div class="w-[150px] shrink-0 text-[14px] font-medium text-[#0f172a] truncate">{{ log.name }}</div>
+                <div class="w-[72px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.code }}</div>
+                <div class="w-[140px] shrink-0 text-[14px] font-medium text-[#0f172a] truncate">{{ log.name }}</div>
                 <div class="w-[150px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.email }}</div>
                 <div class="w-[80px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.role }}</div>
-                <div class="w-[250px] shrink-0 text-[14px] text-[#475569] truncate">{{ log.activity }}</div>
+                <div class="w-[240px] shrink-0 text-[14px] text-[#475569] truncate">{{ log.activity }}</div>
                 <div class="w-[110px] shrink-0 text-[12px] text-[#475569] truncate">{{ log.module }}</div>
                 <div class="w-[148px] shrink-0 text-[12px] text-[#475569]">{{ log.time }}</div>
-                <div class="w-[120px] shrink-0 flex items-center justify-center">
+                <div class="w-[100px] shrink-0 flex items-center">
                   <button
                       type="button"
                       @click="openDetail(log)"
@@ -446,28 +428,36 @@ function closeDetail() {
         </div>
 
         <!-- Pagination Footer -->
-        <div class="border-t border-[#e2e8f0] p-[16px] flex items-center justify-between text-[12px] text-[#64748b]">
-          <span>Menampilkan 1–{{ filteredLogs.length }} dari {{ totalItems || filteredLogs.length }} entri</span>
-          <div class="flex items-center gap-[4px]">
+        <div class="border-t border-[#e2e8f0] px-[16px] py-[12px] flex items-center justify-between text-[12px] text-[#64748b]">
+          <span>Menampilkan {{ logs.length ? `${(currentPage - 1) * perPage + 1}–${(currentPage - 1) * perPage + logs.length}` : '0' }} dari {{ totalItems }} aktivitas</span>
+          <div class="flex items-center gap-[8px]">
             <button
                 type="button"
                 :disabled="currentPage <= 1"
-                @click="currentPage > 1 && currentPage--"
-                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                @click="goToPage(currentPage - 1)"
+                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               <ChevronLeft class="size-[16px]" />
             </button>
             <button
+                v-for="page in totalPages"
+                :key="page"
                 type="button"
-                class="size-[32px] rounded-[8px] bg-[#2952cc] border border-[#2952cc] text-white flex items-center justify-center text-[12px]"
+                @click="goToPage(page)"
+                :class="[
+                  'size-[32px] rounded-[8px] border flex items-center justify-center text-[12px] cursor-pointer transition',
+                  page === currentPage
+                    ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                    : 'bg-white border-[#e2e8f0] text-[#475569] hover:bg-slate-50',
+                ]"
             >
-              1
+              {{ page }}
             </button>
             <button
                 type="button"
                 :disabled="currentPage >= totalPages"
-                @click="currentPage < totalPages && currentPage++"
-                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                @click="goToPage(currentPage + 1)"
+                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
               <ChevronRight class="size-[16px]" />
             </button>

@@ -18,8 +18,26 @@ class AssignRoleController extends Controller
 
         $user = User::findOrFail($validated["user_id"]);
         $role = Role::findOrFail($validated["role_id"]);
+        $oldRoles = $user->roles()->pluck("name")->all();
 
         $user->roles()->syncWithoutDetaching([$role->id]);
+        $newRoles = $user->fresh("roles")->roles->pluck("name")->all();
+
+        try {
+            activity("hak akses")
+                ->causedBy($request->user())
+                ->performedOn($user)
+                ->event("role_assigned")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "old" => ["roles" => $oldRoles],
+                    "attributes" => ["roles" => $newRoles],
+                ])
+                ->log("Menetapkan peran {$role->name} untuk pengguna: " . ($user->fullname ?: $user->email));
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             [
@@ -38,8 +56,27 @@ class AssignRoleController extends Controller
         ]);
 
         $user = User::findOrFail($validated["user_id"]);
+        $role = Role::find($validated["role_id"]);
+        $oldRoles = $user->roles()->pluck("name")->all();
 
         $user->roles()->detach($validated["role_id"]);
+        $newRoles = $user->fresh("roles")->roles->pluck("name")->all();
+
+        try {
+            activity("hak akses")
+                ->causedBy($request->user())
+                ->performedOn($user)
+                ->event("role_removed")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "old" => ["roles" => $oldRoles],
+                    "attributes" => ["roles" => $newRoles],
+                ])
+                ->log("Menghapus peran " . ($role?->name ?? $validated["role_id"]) . " dari pengguna: " . ($user->fullname ?: $user->email));
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             [

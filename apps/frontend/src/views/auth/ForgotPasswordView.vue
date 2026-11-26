@@ -27,14 +27,13 @@ async function handleRequestReset() {
   isLoading.value = true
 
   try {
-    const res = await authService.requestReset({ email: email.value })
-    if (res && res.token) {
-      sessionStorage.setItem('reset_id', res.token)
+    const res = await authService.requestReset({ email: email.value.trim() })
+    if (!res || !res.token) {
+      errorMessage.value = 'Gagal membuat sesi reset password. Silakan coba lagi.'
+      return
     }
-    if (res && (res as any).code) {
-      sessionStorage.setItem('debug_reset_code', String((res as any).code))
-    }
-    sessionStorage.setItem('reset_email', email.value)
+    sessionStorage.setItem('reset_id', res.token)
+    sessionStorage.setItem('reset_email', email.value.trim())
     router.push('/verify-code')
   } catch (error: any) {
     if (error.response?.data?.message) {

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\RequireRole;
 use App\Mail\ResetPassword;
 use App\Models\User;
 use App\Models\UserReset;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rules\Password;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,21 +22,35 @@ class AuthController extends Controller
             "email" => ["required_without:username", "nullable", "email"],
             "username" => ["required_without:email", "nullable", "string"],
             "password" => ["required", "string"],
+            "remember" => ["sometimes", "boolean"],
         ]);
 
-        $attemptCredentials = array_filter(
-            $credentials,
-            fn($value) => $value !== null && $value !== "",
-        );
+        $userQuery = User::query();
+        if (!empty($credentials["email"])) {
+            $userQuery->where("email", $credentials["email"]);
+        } else {
+            $userQuery->where("username", $credentials["username"]);
+        }
 
-        if (Auth::guard("web")->attempt($attemptCredentials)) {
-            $user = Auth::guard("web")->user();
+        $user = $userQuery->first();
+
+        if ($user && Hash::check($credentials["password"], (string) $user->password)) {
 
             activity("auth")
                 ->causedBy($user)
+                ->performedOn($user)
+                ->event("login")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "method" => !empty($credentials["email"]) ? "email" : "username",
+                ])
                 ->log("User logged into the system");
 
-            $token = $user->createToken("api");
+            $expiresAt = $request->boolean("remember", true)
+                ? null
+                : CarbonImmutable::now()->addHours(12);
+            $token = $user->createToken("api", ["*"], $expiresAt);
 
             return response()->json(
                 [
@@ -45,6 +61,7 @@ class AuthController extends Controller
                         "username" => $user->username,
                         "fullname" => $user->fullname,
                         "roles" => $user->roles->pluck("name")->all(),
+                        "permissions" => RequireRole::getEffectivePermissions($user),
                     ],
                 ],
                 Response::HTTP_OK,
@@ -108,7 +125,6 @@ class AuthController extends Controller
             [
                 "message" => "Verification code has been sent.",
                 "token" => $token,
-                "code" => $code,
             ],
             Response::HTTP_OK,
         );
@@ -218,6 +234,32 @@ class AuthController extends Controller
         );
     }
 
+    public function me(Request $request)
+    {
+        $user = $request->user();
+
+        if (!$user) {
+            return response()->json(
+                ["message" => "Unauthenticated."],
+                Response::HTTP_UNAUTHORIZED,
+            );
+        }
+
+        return response()->json(
+            [
+                "user" => [
+                    "id" => $user->id,
+                    "email" => $user->email,
+                    "username" => $user->username,
+                    "fullname" => $user->fullname,
+                    "roles" => $user->roles->pluck("name")->all(),
+                    "permissions" => RequireRole::getEffectivePermissions($user),
+                ],
+            ],
+            Response::HTTP_OK,
+        );
+    }
+
     public function logout(Request $request)
     {
         $user = $request->user();
@@ -226,6 +268,8 @@ class AuthController extends Controller
             try {
                 activity("auth")
                     ->causedBy($user)
+                    ->performedOn($user)
+                    ->event("logout")
                     ->withProperties([
                         "ip" => $request->ip(),
                         "device" => $request->userAgent() ?? "Web Browser",
@@ -235,7 +279,16 @@ class AuthController extends Controller
                 // activity logging fallback
             }
 
-            $user->currentAccessToken()?->delete();
+            $token = $user->currentAccessToken();
+            if ($token && method_exists($token, "delete")) {
+                $token->delete();
+            }
+
+            if ($request->hasSession()) {
+                Auth::guard("web")->logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+            }
         }
 
         return response()->json(

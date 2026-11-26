@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\RequireRole;
 use App\Models\MenuContent;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -14,7 +15,7 @@ class MenuContentController extends Controller
         $validation = $request->validate([
             "name" => ["required", "string", "max:255", "unique:menu_contents,name"],
             "description" => ["nullable", "string", "max:1000"],
-            "superset_id" => ["required", "string", "max:1000"],
+            "superset_id" => ["required", "string", "max:36"],
             "menu_id" => ["required", "integer", "exists:menus,id"],
             "visibility" => ["required", "in:public,private,off"],
         ]);
@@ -65,7 +66,7 @@ class MenuContentController extends Controller
                 "sometimes",
                 "nullable",
                 "string",
-                "max:1000",
+                "max:36",
             ],
             "menu_id" => [
                 "sometimes",
@@ -91,18 +92,21 @@ class MenuContentController extends Controller
 
         $oldAttributes = $menu->toArray();
 
-        $menu->update(
-            collect($validation)
-                ->only([
-                    "name",
-                    "description",
-                    "superset_id",
-                    "menu_id",
-                    "visibility",
-                ])
-                ->filter(fn($val) => $val !== null)
-                ->all(),
-        );
+        $updateData = collect($validation)
+            ->only([
+                "name",
+                "superset_id",
+                "menu_id",
+                "visibility",
+            ])
+            ->filter(fn($val) => $val !== null)
+            ->all();
+
+        if (array_key_exists("description", $validation)) {
+            $updateData["description"] = $validation["description"] ?? "";
+        }
+
+        $menu->update($updateData);
 
         try {
             activity("dashboard")
@@ -166,6 +170,9 @@ class MenuContentController extends Controller
 
     public function show(Request $request, ?string $id = null)
     {
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
+
         if ($id !== null && $id !== "") {
             $content = MenuContent::with("menu")->find((int) $id);
 
@@ -176,17 +183,38 @@ class MenuContentController extends Controller
                 );
             }
 
+            $isOff = $content->visibility === "off" || $content->menu?->visibility === "off";
+            $isPrivate = $content->visibility === "private" || $content->menu?->visibility === "private";
+
+            if ($isOff && !$canViewDrafts) {
+                return response()->json(
+                    ["message" => "Forbidden: Dashboard tidak tersedia."],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+
+            if ($isPrivate && !$user) {
+                return response()->json(
+                    ["message" => "Unauthorized: Autentikasi diperlukan untuk mengakses dashboard privat."],
+                    Response::HTTP_UNAUTHORIZED,
+                );
+            }
+
             return response()->json(
                 ["data" => $content],
                 Response::HTTP_OK,
             );
         }
 
-        $isPublic = !auth("sanctum")->check();
-
-        if ($isPublic) {
+        if (!$user) {
             $contents = MenuContent::with("menu")
                 ->where("visibility", "public")
+                ->whereHas("menu", fn($q) => $q->where("visibility", "public"))
+                ->get();
+        } elseif (!$canViewDrafts) {
+            $contents = MenuContent::with("menu")
+                ->whereIn("visibility", ["public", "private"])
+                ->whereHas("menu", fn($q) => $q->whereIn("visibility", ["public", "private"]))
                 ->get();
         } else {
             $contents = MenuContent::with("menu")->get();
@@ -200,11 +228,18 @@ class MenuContentController extends Controller
 
     public function fetchAll(Request $request)
     {
-        $isPublic = !auth("sanctum")->check();
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
 
-        if ($isPublic) {
+        if (!$user) {
             $contents = MenuContent::with("menu")
                 ->where("visibility", "public")
+                ->whereHas("menu", fn($q) => $q->where("visibility", "public"))
+                ->get();
+        } elseif (!$canViewDrafts) {
+            $contents = MenuContent::with("menu")
+                ->whereIn("visibility", ["public", "private"])
+                ->whereHas("menu", fn($q) => $q->whereIn("visibility", ["public", "private"]))
                 ->get();
         } else {
             $contents = MenuContent::with("menu")->get();
@@ -215,12 +250,32 @@ class MenuContentController extends Controller
 
     public function fetchById(Request $request, int $id)
     {
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
+
         $content = MenuContent::with("menu")->find($id);
 
         if (!$content) {
             return response()->json(
                 ["message" => "Menu Content not found."],
                 Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        $isOff = $content->visibility === "off" || $content->menu?->visibility === "off";
+        $isPrivate = $content->visibility === "private" || $content->menu?->visibility === "private";
+
+        if ($isOff && !$canViewDrafts) {
+            return response()->json(
+                ["message" => "Forbidden: Dashboard tidak tersedia."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
+        if ($isPrivate && !$user) {
+            return response()->json(
+                ["message" => "Unauthorized: Autentikasi diperlukan untuk mengakses dashboard privat."],
+                Response::HTTP_UNAUTHORIZED,
             );
         }
 

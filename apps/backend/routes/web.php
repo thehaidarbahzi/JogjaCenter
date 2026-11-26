@@ -47,23 +47,25 @@ if (!function_exists('renderLiveOpenGraphHtml')) {
             }
         }
 
-        $imageUrl = url('/assets/tugu.jpg');
+        $frontendUrl = rtrim(env('FRONTEND_URL', 'http://localhost:5173'), '/');
+        $imageUrl = "{$frontendUrl}/tugu.jpg";
+        $resolveSocialImg = fn($val) => Str::startsWith((string) $val, ['http://', 'https://', 'data:'])
+            ? $val
+            : url($val);
+
         if (isset($prefs['banner'])) {
             $banner = json_decode($prefs['banner']->value, true);
             if (!empty($banner['imageUrl'])) {
-                $imageUrl = Str::startsWith($banner['imageUrl'], 'http') ? $banner['imageUrl'] : url($banner['imageUrl']);
+                $imageUrl = $resolveSocialImg($banner['imageUrl']);
             }
         } elseif (isset($prefs['banner_imageUrl']) && $prefs['banner_imageUrl']->value) {
-            $val = $prefs['banner_imageUrl']->value;
-            $imageUrl = Str::startsWith($val, 'http') ? $val : url($val);
+            $imageUrl = $resolveSocialImg($prefs['banner_imageUrl']->value);
         } elseif (isset($prefs['identitas'])) {
             $idData = json_decode($prefs['identitas']->value, true);
             if (!empty($idData['logoUrl'])) {
-                $imageUrl = Str::startsWith($idData['logoUrl'], 'http') ? $idData['logoUrl'] : url($idData['logoUrl']);
+                $imageUrl = $resolveSocialImg($idData['logoUrl']);
             }
         }
-
-        $frontendUrl = rtrim(env('FRONTEND_URL', 'http://localhost:5173'), '/');
         $cleanPath = ltrim((string) $path, '/');
         $targetUrl = $cleanPath ? "{$frontendUrl}/{$cleanPath}" : $frontendUrl;
 

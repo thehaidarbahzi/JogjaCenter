@@ -28,6 +28,8 @@ export interface ActivityLogFilter {
     event?: string
     causer_id?: number
     subject_type?: string
+    search?: string
+    role?: string
     from?: string
     to?: string
     per_page?: number

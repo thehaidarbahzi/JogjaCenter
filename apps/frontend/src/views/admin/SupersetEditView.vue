@@ -102,48 +102,55 @@ async function handleDelete() {
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Header & Breadcrumbs (Figma: Edit koneksi Superset) -->
-    <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 w-full">
-      <div class="flex flex-col gap-[4px] items-start w-full">
-        <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
-          <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Superset</router-link>
-          <span class="text-[#64748b] font-normal">/</span>
-          <span class="text-[#64748b]">Edit</span>
-        </nav>
-        <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
-          Edit koneksi Superset
-        </h1>
-        <p class="font-normal text-[14px] leading-[22px] text-[#475569] w-full">
-          Perbarui kredensial dan pengaturan sinkronisasi koneksi produksi.
-        </p>
-      </div>
-
-      <button
-        type="button"
-        @click="handleDelete"
-        class="h-[44px] px-[16px] rounded-[8px] border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium text-[14px] leading-[20px] transition flex items-center gap-2 cursor-pointer shrink-0"
-      >
-        <Trash2 class="size-[16px]" />
-        <span>Hapus</span>
-      </button>
+    <!-- Header & Breadcrumbs (Figma 353:52310: Edit Superset) -->
+    <div class="flex flex-col gap-[4px] items-start w-full">
+      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
+        <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Superset</router-link>
+        <span class="text-[#64748b] font-normal">/</span>
+        <span class="text-[#64748b]">Edit</span>
+      </nav>
+      <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
+        Edit Superset
+      </h1>
+      <p class="font-normal text-[14px] leading-[22px] text-[#475569] w-full">
+        Perbarui kredensial dan pengaturan sinkronisasi koneksi produksi.
+      </p>
     </div>
 
-    <!-- Error Alert -->
+    <!-- Error Alert (Figma 353:53519) -->
     <div
       v-if="errorMessage"
-      class="p-[14px] bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700 flex items-center gap-2"
+      class="p-[16px] bg-[#ffece9] border border-[#f5c2bc] rounded-[12px] flex items-center gap-[14px]"
     >
-      <AlertCircle class="size-4 shrink-0 text-rose-600" />
-      <span>{{ errorMessage }}</span>
+      <div class="size-[36px] rounded-full bg-[#d33027] text-white flex items-center justify-center shrink-0">
+        <AlertCircle class="size-[20px]" />
+      </div>
+      <div class="flex flex-col gap-[2px]">
+        <p class="text-[14px] font-semibold leading-[20px] text-[#d33027]">
+          Koneksi Superset gagal
+        </p>
+        <p class="text-[12px] font-normal leading-[18px] text-[#d33027]">
+          {{ errorMessage }}
+        </p>
+      </div>
     </div>
 
-    <!-- Success Alert -->
+    <!-- Success Alert (Figma 353:53464) -->
     <div
       v-if="testStatus === 'success'"
-      class="p-[14px] bg-emerald-50 border border-emerald-200 rounded-[8px] text-[13px] text-emerald-800 flex items-center gap-2"
+      class="p-[16px] bg-[#eaf8f2] border border-[#b6e4ce] rounded-[12px] flex items-center gap-[14px]"
     >
-      <CheckCircle2 class="size-4 shrink-0 text-emerald-600" />
-      <span>{{ successMessage || 'Koneksi berhasil terhubung dengan host server Superset.' }}</span>
+      <div class="size-[36px] rounded-full bg-[#15803d] text-white flex items-center justify-center shrink-0">
+        <CheckCircle2 class="size-[20px]" />
+      </div>
+      <div class="flex flex-col gap-[2px]">
+        <p class="text-[14px] font-semibold leading-[20px] text-[#15803d]">
+          Koneksi Superset berhasil
+        </p>
+        <p class="text-[12px] font-normal leading-[18px] text-[#15803d]">
+          {{ successMessage || 'Host server berhasil terhubung. Anda dapat menyimpan koneksi ini.' }}
+        </p>
+      </div>
     </div>
 
     <!-- Form Container -->
@@ -152,7 +159,7 @@ async function handleDelete() {
         <!-- Host Server -->
         <div class="flex flex-col gap-[4px] items-start w-full">
           <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-            Host Server <span class="text-rose-500">*</span>
+            Host Server
           </label>
           <input
             v-model="host"
@@ -166,7 +173,7 @@ async function handleDelete() {
         <!-- Username -->
         <div class="flex flex-col gap-[4px] items-start w-full">
           <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-            Username <span class="text-rose-500">*</span>
+            Username
           </label>
           <input
             v-model="username"

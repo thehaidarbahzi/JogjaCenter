@@ -4,14 +4,11 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Model;
-use Spatie\Activitylog\Models\Concerns\LogsActivity;
-use Spatie\Activitylog\Support\LogOptions;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Table("invitations", keyType: "string", incrementing: false)]
 class Invitation extends Model
 {
-    use LogsActivity;
-
     protected $fillable = [
         "id",
         "email",
@@ -21,19 +18,13 @@ class Invitation extends Model
         "accepted_at",
     ];
 
-    public function getActivitylogOptions(): LogOptions
+    protected $casts = [
+        "expire_at" => "datetime",
+        "accepted_at" => "datetime",
+    ];
+
+    public function role(): BelongsTo
     {
-        return LogOptions::defaults()
-            ->useLogName("invitations")
-            ->logFillable()
-            ->logExcept(["id"])
-            ->logOnlyDirty()
-            ->dontLogEmptyChanges()
-            ->setDescriptionForEvent(fn(string $eventName) => match($eventName) {
-                'created' => 'Create Invitation',
-                'updated' => 'Update Invitation',
-                'deleted' => 'Delete Invitation',
-                default => $eventName,
-            });
+        return $this->belongsTo(Role::class, "role_id");
     }
 }

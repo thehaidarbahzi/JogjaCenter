@@ -10,10 +10,10 @@ const apiClient: AxiosInstance = axios.create({
     timeout: 10000,
 })
 
-// Request Interceptor: Attach Auth Token from localStorage if not already provided
+// Request Interceptor: Attach Auth Token from localStorage or sessionStorage if not already provided
 apiClient.interceptors.request.use(
     (config) => {
-        const token = localStorage.getItem('token')
+        const token = localStorage.getItem('token') || sessionStorage.getItem('token')
         if (token && config.headers && !config.headers.Authorization) {
             config.headers.Authorization = `Bearer ${token}`
         }
@@ -33,13 +33,19 @@ apiClient.interceptors.response.use(
                 url.includes('/auth/request-reset') ||
                 url.includes('/auth/validate-reset') ||
                 url.includes('/auth/reset') ||
-                url.includes('/auth/register/invitation')
+                url.includes('/auth/register/invitation') ||
+                url.includes('/auth/register/validate')
 
             if (!isAuthRoute) {
                 localStorage.removeItem('token')
                 localStorage.removeItem('user')
-                if (window.location.pathname.startsWith('/admin')) {
-                    window.location.href = '/login'
+                sessionStorage.removeItem('token')
+                sessionStorage.removeItem('user')
+                if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('auth:cleared'))
+                    if (window.location.pathname.startsWith('/admin')) {
+                        window.location.href = '/login'
+                    }
                 }
             }
         }

@@ -5,8 +5,10 @@ import { Eye, EyeOff } from 'lucide-vue-next'
 import logoUrl from '@/assets/logo.svg'
 import tuguJogjaUrl from '@/assets/tugu-jogja.svg'
 import { authService } from '@/services/authService'
+import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
+const { setCurrentUser } = useAuth()
 
 const identifier = ref('')
 const password = ref('')
@@ -24,93 +26,59 @@ function normalizeRoleName(rawRole?: string): 'Superadmin' | 'Admin' | 'User' {
 
 async function handleLogin() {
   errorMessage.value = ''
-  isLoading.value = true
+  const trimmedIdentifier = identifier.value.trim()
+  if (!trimmedIdentifier) {
+    errorMessage.value = 'Email atau username wajib diisi.'
+    return
+  }
 
+  isLoading.value = true
   const redirectPath = (router.currentRoute.value.query.redirect as string) || '/dashboard'
 
   try {
+    const loginPayload = trimmedIdentifier.includes('@')
+      ? { email: trimmedIdentifier, password: password.value, remember: rememberMe.value }
+      : { username: trimmedIdentifier, password: password.value, remember: rememberMe.value }
+
     // Real backend authentication via Laravel Sanctum
-    const result = await authService.login({
-      email: identifier.value,
-      password: password.value,
-    })
+    const result = await authService.login(loginPayload)
 
     if (result && result.token) {
-      localStorage.setItem('token', result.token)
-      const roleName = normalizeRoleName(result.user?.roles?.[0])
-      localStorage.setItem(
-        'user',
-        JSON.stringify({
-          id: result.user?.id || 1,
-          email: result.user?.email || identifier.value,
-          name: result.user?.fullname || identifier.value.split('@')[0],
-          initials: (result.user?.fullname || identifier.value).substring(0, 2).toUpperCase(),
+      const rolesArr = result.user?.roles?.length ? result.user.roles.map(normalizeRoleName) : [normalizeRoleName()]
+      const roleName = rolesArr.includes('Superadmin')
+        ? 'Superadmin'
+        : rolesArr.includes('Admin')
+          ? 'Admin'
+          : rolesArr[0] || 'User'
+      const displayName = result.user?.fullname || result.user?.username || trimmedIdentifier.split('@')[0]
+      setCurrentUser(
+        {
+          id: result.user?.id,
+          email: result.user?.email || (trimmedIdentifier.includes('@') ? trimmedIdentifier : undefined),
+          username: result.user?.username || (!trimmedIdentifier.includes('@') ? trimmedIdentifier : undefined),
+          name: displayName,
+          initials: displayName.substring(0, 2).toUpperCase(),
           role: roleName,
-        })
+          roles: rolesArr,
+          permissions: result.user?.permissions,
+        },
+        result.token,
+        rememberMe.value
       )
       router.push(redirectPath)
       return
     }
+
+    errorMessage.value = 'Respon login tidak valid.'
   } catch (error: any) {
-    // Fallback for local mock users if backend is unreachable
-    const storedUserRaw = localStorage.getItem('registered_user')
-    const storedUser = storedUserRaw ? JSON.parse(storedUserRaw) : null
-
-    const isCustomValid =
-      storedUser &&
-      (identifier.value === storedUser.username || identifier.value === storedUser.email) &&
-      password.value === storedUser.password
-
-    const isSuperadmin =
-      (identifier.value === 'admin' ||
-        identifier.value === 'admin@jogjakota.go.id' ||
-        identifier.value === 'haidarbahzi07@gmail.com') &&
-      (password.value === 'admin123' || password.value === '1234567890')
-
-    const isAdmin =
-      identifier.value === 'admin@example.com' &&
-      password.value === '1234567890'
-
-    const isRegularUser =
-      identifier.value === 'user@example.com' &&
-      password.value === '1234567890'
-
-    if (isCustomValid || isSuperadmin || isAdmin || isRegularUser) {
-      let activeUser: any = null
-      if (isCustomValid) {
-        activeUser = {
-          ...storedUser,
-          role: normalizeRoleName(storedUser.role),
-        }
-      } else if (isSuperadmin) {
-        activeUser = {
-          name: 'Super Admin',
-          initials: 'SA',
-          role: 'Superadmin',
-          email: 'haidarbahzi07@gmail.com',
-        }
-      } else if (isAdmin) {
-        activeUser = {
-          name: 'Admin Operasional',
-          initials: 'AO',
-          role: 'Admin',
-          email: 'admin@example.com',
-        }
-      } else {
-        activeUser = {
-          name: 'Pengguna Biasa',
-          initials: 'PB',
-          role: 'User',
-          email: 'user@example.com',
-        }
+    const errors = error.response?.data?.errors
+    if (errors && typeof errors === 'object') {
+      const firstError = Object.values(errors).flat()[0]
+      if (typeof firstError === 'string' && firstError) {
+        errorMessage.value = firstError
+        return
       }
-
-      localStorage.setItem('token', 'mock_jwt_token_jogjacenter_2026')
-      localStorage.setItem('user', JSON.stringify(activeUser))
-      router.push(redirectPath)
-      return
     }
-
     if (error.response?.data?.message) {
       errorMessage.value = error.response.data.message
     } else {
@@ -154,9 +122,9 @@ async function handleLogin() {
         >
           <div
             v-if="errorMessage"
-            class="flex items-center gap-2.5 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium mt-4 shadow-2xs"
+            class="flex items-center gap-[10px] p-[12px] rounded-[8px] bg-[#ffece9] border border-[#f5c2bc] text-[#d33027] text-[12px] leading-[18px] font-medium mt-4"
           >
-            <div class="w-5 h-5 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center font-bold text-xs shrink-0">
+            <div class="size-[20px] rounded-full bg-[#d33027] text-white flex items-center justify-center font-bold text-[12px] shrink-0">
               !
             </div>
             <span>{{ errorMessage }}</span>
@@ -176,10 +144,10 @@ async function handleLogin() {
               required
               placeholder="Contoh: nama@gmail.com"
               :class="[
-                'w-full h-[48px] px-[16px] rounded-[8px] border text-[14px] outline-none transition bg-white shadow-xs',
+                'w-full h-[48px] px-[16px] rounded-[8px] border text-[14px] outline-none transition bg-white shadow-xs text-[#0f172a] placeholder:text-[#64748b]',
                 errorMessage
-                  ? 'border-rose-300 focus:border-rose-500 bg-rose-50/10'
-                  : 'border-[#e2e8f0] focus:border-[#2952cc] text-[#0f172a] placeholder:text-[#64748b]',
+                  ? 'border-[#d33027] focus:border-[#d33027]'
+                  : 'border-[#e2e8f0] focus:border-[#2952cc]',
               ]"
             />
           </div>
@@ -196,10 +164,10 @@ async function handleLogin() {
                 required
                 placeholder="Masukkan kata sandi"
                 :class="[
-                  'w-full h-[48px] px-[16px] pr-[44px] rounded-[8px] border text-[14px] outline-none transition bg-white shadow-xs',
+                  'w-full h-[48px] px-[16px] pr-[44px] rounded-[8px] border text-[14px] outline-none transition bg-white shadow-xs text-[#0f172a] placeholder:text-[#64748b]',
                   errorMessage
-                    ? 'border-rose-300 focus:border-rose-500 bg-rose-50/10'
-                    : 'border-[#e2e8f0] focus:border-[#2952cc] text-[#0f172a] placeholder:text-[#64748b]',
+                    ? 'border-[#d33027] focus:border-[#d33027]'
+                    : 'border-[#e2e8f0] focus:border-[#2952cc]',
                 ]"
               />
               <button
@@ -236,17 +204,14 @@ async function handleLogin() {
             <span v-else>Memproses...</span>
           </button>
 
-          <!-- Forgot Password Link & Helper (Figma Node 1:1423 & 1:1424) -->
-          <div class="text-center pt-2 space-y-[4px]">
+          <!-- Forgot Password Link (Figma Node 1:1423) -->
+          <div class="text-center pt-2">
             <router-link
               to="/forgot-password"
               class="block text-[14px] font-medium leading-[20px] text-[#2952cc] hover:underline cursor-pointer"
             >
               Lupa Kata Sandi?
             </router-link>
-            <p class="text-[12px] font-normal leading-[18px] text-[#475569]">
-              Hubungi Administrator untuk mendapatkan akses.
-            </p>
           </div>
         </form>
       </div>

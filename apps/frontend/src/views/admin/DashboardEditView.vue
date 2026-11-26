@@ -23,6 +23,7 @@ const form = ref({
 
 const categories = ref<MenuItem[]>([])
 const supersetList = ref<SupersetItem[]>([])
+const selectedSupersetHost = ref('')
 
 const visibilityMap: Record<'Public' | 'Private' | 'Draft', VisibilityType> = {
   Public: 'public',
@@ -44,7 +45,7 @@ onMounted(async () => {
       form.value.dashboard = content.name
       form.value.deskripsi = content.description || ''
       form.value.kategoriId = content.menu_id
-      form.value.supersetId = content.superset_id
+      form.value.supersetId = content.superset_id || ''
       form.value.publikasi =
         content.visibility === 'public'
           ? 'Public'
@@ -52,21 +53,33 @@ onMounted(async () => {
             ? 'Private'
             : 'Draft'
     } else {
-      if (menus.length > 0) form.value.kategoriId = menus[0].id
-      form.value.supersetId = 'c8b5a066-f7ae-4b75-b06d-eee47f892804'
+      errorMessage.value = 'Data dashboard tidak ditemukan.'
     }
   } catch (err) {
     console.warn('Gagal memuat data dashboard dari backend:', err)
+    errorMessage.value = 'Gagal memuat data dashboard dari server.'
   }
 })
 
 async function handleSave() {
-  if (!dashboardId || !form.value.dashboard.trim()) return
-
-  isSubmitting.value = true
   errorMessage.value = ''
 
-  const sid = form.value.supersetId.trim() || 'c8b5a066-f7ae-4b75-b06d-eee47f892804'
+  if (!dashboardId || !form.value.dashboard.trim()) {
+    errorMessage.value = 'Judul dashboard wajib diisi.'
+    return
+  }
+
+  const sid = form.value.supersetId.trim()
+  if (!sid) {
+    errorMessage.value = 'ID dashboard Superset wajib diisi.'
+    return
+  }
+  if (sid.length > 36) {
+    errorMessage.value = 'ID dashboard Superset maksimal 36 karakter (UUID dashboard).'
+    return
+  }
+
+  isSubmitting.value = true
 
   try {
     await dashboardContentService.update({
@@ -80,38 +93,32 @@ async function handleSave() {
     router.push('/admin/dashboards')
   } catch (err: any) {
     console.error('Gagal memperbarui dashboard:', err)
-    errorMessage.value = err.response?.data?.message || 'Gagal memperbarui dashboard ke server.'
+    const errors = err.response?.data?.errors
+    const firstErr = errors && typeof errors === 'object' ? Object.values(errors).flat()[0] : null
+    errorMessage.value =
+      (typeof firstErr === 'string' && firstErr) ||
+      err.response?.data?.message ||
+      'Gagal memperbarui dashboard ke server.'
   } finally {
     isSubmitting.value = false
-  }
-}
-
-async function handleDelete() {
-  if (confirm(`Apakah Anda yakin ingin menghapus dashboard "${form.value.dashboard}"?`)) {
-    try {
-      await dashboardContentService.delete(dashboardId)
-    } catch (e) {
-      console.warn('Backend delete failed:', e)
-    }
-    router.push('/admin/dashboards')
   }
 }
 </script>
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Header & Breadcrumbs (Figma: Edit Dashboard) -->
+    <!-- Header & Breadcrumbs (Figma: Edit Dashboard 353:52354) -->
     <div class="flex flex-col gap-[4px] items-start w-full">
       <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
         <router-link to="/admin/dashboards" class="text-[#2952cc] hover:underline">Kelola Dashboard</router-link>
-        <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b]">Edit</span>
+        <span class="text-[#2952cc]">/</span>
+        <span class="text-[#2952cc]">{{ form.dashboard || 'Edit' }}</span>
       </nav>
       <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
         Edit Dashboard
       </h1>
       <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
-        Perbarui judul, kategori, deskripsi, sumber data, dan status publikasi dashboard.
+        Perbarui metadata, sumber data, dan pengaturan publikasi dashboard.
       </p>
     </div>
 
@@ -182,17 +189,15 @@ async function handleDelete() {
 
       <!-- Field 4: Sumber Data -->
       <div class="flex flex-col gap-[4px] items-start w-full">
-        <div class="flex items-center justify-between w-full">
-          <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-            Sumber Data (Embedded Dashboard ID / URL)
-          </label>
-          <span class="text-[12px] text-[#64748b]">Preset UUID atau URL Superset</span>
-        </div>
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Sumber Data
+        </label>
         <input
           v-model="form.supersetId"
           type="text"
           required
-          placeholder="Masukkan Embedded Dashboard ID (cth: c8b5a066-f7ae-...) atau URL"
+          maxlength="36"
+          placeholder="Masukkan UUID dashboard Superset (contoh: c8b5a066-f7ae-4b75-b06d-eee47f892804)"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
         <div v-if="supersetList.length > 0" class="flex items-center gap-2 flex-wrap mt-1">
@@ -201,11 +206,19 @@ async function handleDelete() {
             v-for="sup in supersetList"
             :key="sup.id"
             type="button"
-            @click="form.supersetId = sup.host"
-            class="text-[11px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition border border-slate-200"
+            @click="selectedSupersetHost = sup.host"
+            :class="[
+              'text-[11px] px-2 py-0.5 rounded cursor-pointer transition border',
+              selectedSupersetHost === sup.host
+                ? 'bg-[#eaf0ff] text-[#2952cc] border-[#2952cc]'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
+            ]"
           >
             {{ sup.host }}
           </button>
+          <span v-if="selectedSupersetHost" class="text-[11px] text-[#64748b]">
+            Masukkan UUID dashboard dari {{ selectedSupersetHost }} di kolom di atas.
+          </span>
         </div>
       </div>
 
@@ -230,34 +243,23 @@ async function handleDelete() {
         </p>
       </div>
 
-      <!-- Form Actions Footer (Figma: Form actions with delete option) -->
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-[20px] border-t border-[#e2e8f0] w-full">
+      <!-- Form Actions Footer (Figma 353:52354: Form actions) -->
+      <div class="flex items-center justify-end gap-[12px] pt-[4px] w-full">
         <button
           type="button"
-          @click="handleDelete"
-          class="h-[48px] px-4 rounded-[8px] border border-rose-200 text-rose-600 hover:bg-rose-50 font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center gap-2 cursor-pointer"
+          @click="router.push('/admin/dashboards')"
+          class="h-[48px] w-full sm:w-[136px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer"
         >
-          <Trash2 class="size-[16px]" />
-          <span>Hapus</span>
+          Batal
         </button>
-
-        <div class="flex items-center gap-[12px] justify-end">
-          <button
-            type="button"
-            @click="router.push('/admin/dashboards')"
-            class="h-[48px] w-full sm:w-[136px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            :disabled="isSubmitting"
-            class="h-[48px] w-full sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:opacity-70"
-          >
-            <span v-if="!isSubmitting">Simpan Perubahan</span>
-            <span v-else>Menyimpan...</span>
-          </button>
-        </div>
+        <button
+          type="submit"
+          :disabled="isSubmitting"
+          class="h-[48px] w-full sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:opacity-70"
+        >
+          <span v-if="!isSubmitting">Simpan Perubahan</span>
+          <span v-else>Menyimpan...</span>
+        </button>
       </div>
     </form>
   </div>

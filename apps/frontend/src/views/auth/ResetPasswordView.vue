@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff, Check, ArrowLeft, CheckCircle2, Lock, ShieldCheck } from 'lucide-vue-next'
 import logoUrl from '@/assets/logo.svg'
 import { authService } from '@/services/authService'
 
 const router = useRouter()
+
+onMounted(() => {
+  const resetId = sessionStorage.getItem('reset_id')
+  const resetToken = sessionStorage.getItem('reset_token')
+  const resetVerified = sessionStorage.getItem('reset_code_verified')
+  if (!resetId || !resetToken || resetVerified !== 'true') {
+    router.replace('/forgot-password')
+  }
+})
 
 const password = ref('')
 const confirmPassword = ref('')
@@ -53,17 +62,20 @@ async function handleResetPassword() {
 
   const resetId = sessionStorage.getItem('reset_id')
   const resetToken = sessionStorage.getItem('reset_token')
+  if (!resetId || !resetToken) {
+    errorMessage.value = 'Sesi reset password tidak valid atau telah kedaluwarsa.'
+    router.replace('/forgot-password')
+    return
+  }
 
   isLoading.value = true
 
   try {
-    if (resetId && resetToken) {
-      await authService.resetPassword({
-        id: resetId,
-        password: password.value,
-        bearerToken: resetToken,
-      })
-    }
+    await authService.resetPassword({
+      id: resetId,
+      password: password.value,
+      bearerToken: resetToken,
+    })
     isLoading.value = false
     isSuccess.value = true
 
@@ -73,6 +85,14 @@ async function handleResetPassword() {
     sessionStorage.removeItem('reset_code_verified')
   } catch (error: any) {
     isLoading.value = false
+    const errors = error.response?.data?.errors
+    if (errors && typeof errors === 'object') {
+      const firstError = Object.values(errors).flat()[0]
+      if (typeof firstError === 'string' && firstError) {
+        errorMessage.value = firstError
+        return
+      }
+    }
     errorMessage.value =
       error.response?.data?.message || 'Gagal mengubah password. Permintaan mungkin kedaluwarsa.'
   }

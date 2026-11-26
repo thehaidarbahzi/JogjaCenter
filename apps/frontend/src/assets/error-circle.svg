@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="bx--error-circle 1" clip-path="url(#clip0_0_387)">
+<g id="Vector">
+</g>
+<path id="Vector_2" d="M15.9373 2.66667C8.62 2.66667 2.66667 8.648 2.66667 16C2.66667 23.352 8.648 29.3333 16 29.3333C23.352 29.3333 29.3333 23.352 29.3333 16C29.3333 8.648 23.324 2.66667 15.9373 2.66667ZM16 26.6667C10.1187 26.6667 5.33333 21.8813 5.33333 16C5.33333 10.1187 10.0893 5.33333 15.9373 5.33333C21.8547 5.33333 26.6667 10.1187 26.6667 16C26.6667 21.8813 21.8813 26.6667 16 26.6667Z" fill="#D33027"/>
+<path id="Vector_3" d="M14.6667 9.33333H17.3333V18.6667H14.6667V9.33333ZM14.6667 20H17.3333V22.6667H14.6667V20Z" fill="#D33027"/>
+</g>
+<defs>
+<clipPath id="clip0_0_387">
+<rect width="32" height="32" fill="white"/>
+</clipPath>
+</defs>
+</svg>

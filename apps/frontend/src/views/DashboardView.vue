@@ -6,9 +6,7 @@ import { dashboardContentService } from '@/services/dashboardContentService'
 import { useAuth } from '@/composables/useAuth'
 import TopicIconVector from '@/components/icons/TopicIconVector.vue'
 import {
-  FolderOpen,
-  ChevronDown,
-  Check,
+  Search,
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -30,6 +28,7 @@ const dynamicTopicConfig = ref<Record<
   { description: string; icon: any; total: number; publicCount: number; privateCount: number; slug?: string }
 >>({})
 const isLoading = ref(true)
+const fetchError = ref('')
 
 const searchInput = ref('')
 const activeSearch = ref('')
@@ -60,10 +59,11 @@ function handleClickOutside(event: MouseEvent) {
 
 async function loadBackendCategories() {
   isLoading.value = true
+  fetchError.value = ''
   try {
     const [menus, contents] = await Promise.all([
-      menuService.getAll().catch(() => []),
-      dashboardContentService.getAll().catch(() => []),
+      menuService.getAll(),
+      dashboardContentService.getAll(),
     ])
 
     if (menus && menus.length > 0) {
@@ -79,7 +79,7 @@ async function loadBackendCategories() {
         const menuContents = contents.filter((c) => c.menu_id === menu.id)
         const publicCnt = menuContents.filter((c) => c.visibility === 'public').length
         const privateCnt = menuContents.filter((c) => c.visibility === 'private').length
-        const totalCnt = menuContents.length
+        const totalCnt = publicCnt + privateCnt
 
         realTopics[key] = {
           description: menu.description || `Data dan informasi sektor ${key}`,
@@ -95,9 +95,10 @@ async function loadBackendCategories() {
     } else {
       dynamicTopicConfig.value = {}
     }
-  } catch (err) {
+  } catch (err: any) {
     console.warn('Gagal memuat kategori dari backend:', err)
     dynamicTopicConfig.value = {}
+    fetchError.value = err?.response?.data?.message || 'Gagal memuat katalog kategori dari server.'
   } finally {
     isLoading.value = false
   }
@@ -201,20 +202,20 @@ function handleViewDetail(id: string) {
 </script>
 
 <template>
-  <div class="space-y-[32px] w-full max-w-[1200px] mx-auto pb-16">
-    <!-- Page Header (Figma 46:22278) -->
+  <div class="flex flex-col gap-[12px] w-full max-w-[1200px] mx-auto pb-16">
+    <!-- Page Header (Figma 353:51701) -->
     <div class="flex items-end justify-between w-full">
       <div class="flex flex-col gap-[8px] items-start w-full">
         <h1 class="font-semibold text-[28px] leading-[36px] text-[#0f172a] w-full">
           Dashboard
         </h1>
         <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
-          Pilih topik untuk melihat dashboard tematik Daerah Istimewa Yogyakarta.
+          Pantau data dan informasi berdasarkan kategori
         </p>
       </div>
     </div>
 
-    <!-- Search Toolbar (Figma 46:22288 / 46:23855) -->
+    <!-- Search Toolbar (Figma 353:51705) -->
     <div class="flex gap-[12px] items-end w-full">
       <!-- Search Input Container -->
       <div class="flex flex-1 flex-col gap-[4px] items-start w-full">
@@ -242,54 +243,19 @@ function handleViewDetail(id: string) {
       </button>
     </div>
 
-    <!-- Filter Status Row: Below Search Bar (Figma Frame 2 46:23894 / 46:23895) -->
+    <!-- API Error State -->
     <div
-      v-if="isAdmin || isSuperadmin"
-      ref="statusDropdownRef"
-      class="relative flex items-center h-[48px] w-full"
+      v-if="fetchError"
+      class="bg-rose-50 border border-rose-200 rounded-[12px] p-4 text-[13px] text-rose-800 flex items-center justify-between"
     >
+      <span>{{ fetchError }}</span>
       <button
         type="button"
-        @click.stop="isStatusDropdownOpen = !isStatusDropdownOpen"
-        class="bg-white border border-[#e2e8f0] flex h-[44px] items-center justify-between px-[12px] rounded-[8px] w-[180px] font-medium text-[14px] leading-[20px] text-[#0f172a] hover:bg-slate-50 transition cursor-pointer select-none shadow-xs"
+        @click="loadBackendCategories"
+        class="text-[#2952cc] hover:underline font-medium cursor-pointer"
       >
-        <span>{{ statusOptions[selectedStatus] }}</span>
-        <ChevronDown
-          class="size-[16px] text-[#64748b] transition-transform duration-200"
-          :class="{ 'rotate-180': isStatusDropdownOpen }"
-        />
+        Muat ulang
       </button>
-
-      <!-- Dropdown Menu Popover -->
-      <div
-        v-if="isStatusDropdownOpen"
-        class="absolute top-[48px] left-0 w-[180px] bg-white border border-[#e2e8f0] rounded-[8px] shadow-lg py-[4px] z-30 text-[14px] animate-in fade-in zoom-in-95 duration-100"
-      >
-        <button
-          type="button"
-          @click="handleSelectStatus('all')"
-          class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#0f172a] transition cursor-pointer"
-        >
-          <span>Status: Semua</span>
-          <Check v-if="selectedStatus === 'all'" class="size-[16px] text-[#2952cc]" />
-        </button>
-        <button
-          type="button"
-          @click="handleSelectStatus('public')"
-          class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#0f172a] transition cursor-pointer"
-        >
-          <span>Status: Publik</span>
-          <Check v-if="selectedStatus === 'public'" class="size-[16px] text-[#2952cc]" />
-        </button>
-        <button
-          type="button"
-          @click="handleSelectStatus('private')"
-          class="w-full text-left px-[14px] py-[8px] flex items-center justify-between hover:bg-slate-50 text-[#0f172a] transition cursor-pointer"
-        >
-          <span>Status: Privat</span>
-          <Check v-if="selectedStatus === 'private'" class="size-[16px] text-[#2952cc]" />
-        </button>
-      </div>
     </div>
 
     <!-- Skeleton Loading State (Figma: 3 columns, gap 24px) -->
@@ -380,22 +346,22 @@ function handleViewDetail(id: string) {
       </div>
     </div>
 
-    <!-- Empty State -->
-    <div v-else class="text-center py-16 bg-white rounded-[12px] border border-[#e2e8f0] p-8 shadow-xs">
-      <div class="size-[48px] bg-slate-100 text-[#64748b] rounded-full flex items-center justify-center mx-auto mb-3">
-        <FolderOpen class="size-[24px]" />
+    <!-- Empty State (Figma 353:51656) -->
+    <div
+      v-else
+      class="bg-white border border-[#e2e8f0] rounded-[12px] min-h-[750px] flex flex-col items-center justify-center gap-[16px] p-8 text-center w-full"
+    >
+      <div class="size-[72px] rounded-full bg-[#d6e9fd] flex items-center justify-center shrink-0">
+        <Search class="size-[32px] text-[#0775c5]" />
       </div>
-      <h3 class="text-[14px] font-semibold text-[#0f172a]">Tidak ada kategori ditemukan</h3>
-      <p class="text-[12px] text-[#64748b] mt-1 max-w-sm mx-auto">
-        Kategori dengan kata kunci "{{ activeSearch }}" atau filter status saat ini tidak ditemukan.
-      </p>
-      <button
-        type="button"
-        @click="handleReset"
-        class="mt-4 px-4 py-2 bg-[#2952cc] text-white rounded-[8px] text-[12px] font-medium hover:bg-blue-700 transition cursor-pointer"
-      >
-        Reset Pencarian
-      </button>
+      <div class="flex flex-col items-center gap-[8px]">
+        <h3 class="text-[16px] font-semibold leading-[24px] text-[#0f172a]">
+          Hasil tidak ditemukan
+        </h3>
+        <p class="text-[14px] font-normal leading-[22px] text-[#64748b]">
+          Coba kata kunci lain
+        </p>
+      </div>
     </div>
 
     <!-- Pagination (Figma 46:22303 / 46:23870) -->

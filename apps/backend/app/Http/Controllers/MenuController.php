@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\RequireRole;
 use App\Models\Menu;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -74,12 +75,16 @@ class MenuController extends Controller
 
         $oldAttributes = $menu->toArray();
 
-        $menu->update(
-            collect($validation)
-                ->only(["name", "description", "visibility"])
-                ->filter(fn($val) => $val !== null)
-                ->all(),
-        );
+        $updateData = collect($validation)
+            ->only(["name", "visibility"])
+            ->filter(fn($val) => $val !== null)
+            ->all();
+
+        if (array_key_exists("description", $validation)) {
+            $updateData["description"] = $validation["description"] ?? "";
+        }
+
+        $menu->update($updateData);
 
         try {
             activity("kategori")
@@ -117,6 +122,13 @@ class MenuController extends Controller
             );
         }
 
+        if ($menu->contents()->exists()) {
+            return response()->json(
+                ["message" => "Kategori tidak dapat dihapus karena masih memiliki dashboard terkait."],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+            );
+        }
+
         $oldAttributes = $menu->toArray();
         $menuName = $menu->name;
 
@@ -143,13 +155,38 @@ class MenuController extends Controller
 
     public function show(Request $request, ?string $id = null)
     {
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
+
         if ($id !== null && $id !== "") {
-            $menu = Menu::with("contents")->find((int) $id);
+            $menu = Menu::with([
+                "contents" => function ($query) use ($user, $canViewDrafts) {
+                    if (!$user) {
+                        $query->where("visibility", "public");
+                    } elseif (!$canViewDrafts) {
+                        $query->whereIn("visibility", ["public", "private"]);
+                    }
+                },
+            ])->find((int) $id);
 
             if (!$menu) {
                 return response()->json(
                     ["message" => "Menu not found."],
                     Response::HTTP_NOT_FOUND,
+                );
+            }
+
+            if ($menu->visibility === "off" && !$canViewDrafts) {
+                return response()->json(
+                    ["message" => "Forbidden: Kategori tidak tersedia."],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+
+            if ($menu->visibility === "private" && !$user) {
+                return response()->json(
+                    ["message" => "Unauthorized: Autentikasi diperlukan untuk mengakses kategori privat."],
+                    Response::HTTP_UNAUTHORIZED,
                 );
             }
 
@@ -159,15 +196,21 @@ class MenuController extends Controller
             );
         }
 
-        $isPublic = !auth("sanctum")->check();
-
-        if ($isPublic) {
+        if (!$user) {
             $menus = Menu::with([
                 "contents" => function ($query) {
                     $query->where("visibility", "public");
                 },
             ])
                 ->where("visibility", "public")
+                ->get();
+        } elseif (!$canViewDrafts) {
+            $menus = Menu::with([
+                "contents" => function ($query) {
+                    $query->whereIn("visibility", ["public", "private"]);
+                },
+            ])
+                ->whereIn("visibility", ["public", "private"])
                 ->get();
         } else {
             $menus = Menu::with("contents")->get();
@@ -181,15 +224,24 @@ class MenuController extends Controller
 
     public function fetchAll(Request $request)
     {
-        $isPublic = !auth("sanctum")->check();
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
 
-        if ($isPublic) {
+        if (!$user) {
             $menus = Menu::with([
                 "contents" => function ($query) {
                     $query->where("visibility", "public");
                 },
             ])
                 ->where("visibility", "public")
+                ->get();
+        } elseif (!$canViewDrafts) {
+            $menus = Menu::with([
+                "contents" => function ($query) {
+                    $query->whereIn("visibility", ["public", "private"]);
+                },
+            ])
+                ->whereIn("visibility", ["public", "private"])
                 ->get();
         } else {
             $menus = Menu::with("contents")->get();
@@ -200,12 +252,37 @@ class MenuController extends Controller
 
     public function fetchById(Request $request, int $id)
     {
-        $menu = Menu::with("contents")->find($id);
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
+
+        $menu = Menu::with([
+            "contents" => function ($query) use ($user, $canViewDrafts) {
+                if (!$user) {
+                    $query->where("visibility", "public");
+                } elseif (!$canViewDrafts) {
+                    $query->whereIn("visibility", ["public", "private"]);
+                }
+            },
+        ])->find($id);
 
         if (!$menu) {
             return response()->json(
                 ["message" => "Menu not found."],
                 Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        if ($menu->visibility === "off" && !$canViewDrafts) {
+            return response()->json(
+                ["message" => "Forbidden: Kategori tidak tersedia."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
+        if ($menu->visibility === "private" && !$user) {
+            return response()->json(
+                ["message" => "Unauthorized: Autentikasi diperlukan untuk mengakses kategori privat."],
+                Response::HTTP_UNAUTHORIZED,
             );
         }
 

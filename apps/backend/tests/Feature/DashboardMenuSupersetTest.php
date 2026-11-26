@@ -63,6 +63,7 @@ class DashboardMenuSupersetTest extends TestCase
         $user = $this->getSuperadmin();
 
         Http::fake([
+            'https://test.preset.io' => Http::response('OK', 200),
             'https://manage.app.preset.io/api/v1/auth/' => Http::response([
                 'payload' => ['access_token' => 'dummy_preset_jwt'],
             ], 200),

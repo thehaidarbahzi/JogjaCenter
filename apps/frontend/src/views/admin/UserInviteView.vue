@@ -67,30 +67,21 @@ function copyActivationLink() {
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Header & Breadcrumbs (Figma: Invite User Admin - Hi-Fi v2) -->
+    <!-- Header & Breadcrumbs (Figma: Invite Pengguna) -->
     <div class="flex flex-col gap-[4px] items-start w-full">
-      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[4px]">
+      <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
         <router-link to="/admin/users" class="text-[#2952cc] hover:underline">
-          User Admin
+          Pengguna
         </router-link>
         <span class="text-[#2952cc]">/</span>
         <span class="text-[#2952cc]">Undangan baru</span>
       </nav>
       <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
-        Invite User Admin
+        Invite Pengguna
       </h1>
       <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
         Kirim akses awal dan tentukan lingkup kerja pengguna baru.
       </p>
-    </div>
-
-    <!-- Error Alert -->
-    <div
-      v-if="errorMessage"
-      class="p-[14px] bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700 flex items-center gap-2"
-    >
-      <AlertCircle class="size-4 shrink-0 text-rose-600" />
-      <span>{{ errorMessage }}</span>
     </div>
 
     <!-- Success Alert -->
@@ -157,6 +148,17 @@ function copyActivationLink() {
         </div>
       </div>
 
+      <!-- Error Alert (Figma 353:54260 - Inside Card) -->
+      <div
+        v-if="errorMessage"
+        class="p-[12px] bg-[#ffece9] border border-[#f5c2bc] rounded-[8px] text-[12px] leading-[18px] text-[#d33027] flex items-center gap-[10px] w-full font-medium"
+      >
+        <div class="size-[20px] rounded-full bg-[#d33027] text-white flex items-center justify-center shrink-0">
+          <AlertCircle class="size-[14px]" />
+        </div>
+        <span>{{ errorMessage }}</span>
+      </div>
+
       <!-- Identity fields (Email input) -->
       <div class="flex flex-col gap-[4px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
@@ -168,7 +170,12 @@ function copyActivationLink() {
           required
           maxlength="255"
           placeholder="nama@email.com"
-          class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+          :class="[
+            'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+            errorMessage
+              ? 'border-[#d33027] focus:border-[#d33027]'
+              : 'border-[#e2e8f0] focus:border-[#2952cc]',
+          ]"
         />
       </div>
 

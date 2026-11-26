@@ -39,6 +39,7 @@ Route::prefix("app")->group(function () {
 
 Route::middleware("auth:sanctum")->group(function () {
     Route::prefix("auth")->group(function () {
+        Route::get("/me", [AuthController::class, "me"]);
         Route::post("/logout", [AuthController::class, "logout"]);
     });
 });
@@ -68,13 +69,14 @@ Route::middleware(["auth:sanctum", "role:superadmin"])->group(function () {
     });
 });
 
-// Dynamic management endpoints: Superadmin and Admin (subject to dynamic RBAC matrix in RequireRole)
-Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () {
+// Dynamic management endpoints (subject to dynamic RBAC matrix in RequireRole)
+Route::middleware(["auth:sanctum", "role:dynamic"])->group(function () {
     Route::prefix("app")->group(function () {
         // User management & invitations (governed by 'user' module permissions)
         Route::prefix("user")->group(function () {
             Route::get("/", [UserController::class, "index"]);
             Route::post("/invite", [UserController::class, "invite"]);
+            Route::delete("/invitation/{id}", [UserController::class, "destroyInvitation"]);
             Route::get("/{id}", [UserController::class, "show"]);
             Route::put("/{id}", [UserController::class, "update"]);
             Route::delete("/{id}", [UserController::class, "destroy"]);
@@ -88,10 +90,6 @@ Route::middleware(["auth:sanctum", "role:superadmin|admin"])->group(function () 
             Route::delete("/preference", [
                 PreferenceController::class,
                 "delete",
-            ]);
-            Route::get("/preference/{id?}", [
-                PreferenceController::class,
-                "show",
             ]);
         });
 

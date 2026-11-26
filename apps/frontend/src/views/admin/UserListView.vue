@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Users,
@@ -12,16 +12,23 @@ import {
   ChevronDown,
 } from 'lucide-vue-next'
 import { userService } from '@/services/userServices'
+import { useAuth } from '@/composables/useAuth'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 
 const router = useRouter()
+const { hasPermission } = useAuth()
 
 export interface UserAdminItem {
-  id: number
+  rowKey: string
+  id: number | null
+  invitationId?: string
+  isInvitation?: boolean
   idLabel: string
   name: string
   username: string
   email: string
   role: string
+  rawRole: string
   statusInvite: 'Aktif' | 'Belum Aktif' | 'Expired'
   isExample?: boolean
 }
@@ -31,70 +38,143 @@ const isLoading = ref(true)
 const resendFeedback = ref('')
 const resendStatus = ref<'success' | 'error'>('success')
 
-onMounted(async () => {
+// Delete confirmation modal state
+const isDeleteModalOpen = ref(false)
+const userToDelete = ref<UserAdminItem | null>(null)
+const isDeleting = ref(false)
+
+async function loadUsers() {
   isLoading.value = true
   try {
     const list = await userService.getUsers()
     if (list && Array.isArray(list)) {
-      users.value = list.map((item) => ({
-        id: item.id,
-        idLabel: String(item.id),
-        name: item.name,
-        username: item.username || '—',
-        email: item.email,
-        role: item.role === 'Superadmin' ? 'Super Admin' : item.role,
-        statusInvite: 'Aktif',
-      }))
+      users.value = list.map((item) => {
+        const normRole = (item.role || '').toLowerCase()
+        const displayRole = normRole.includes('super')
+          ? 'Super Admin'
+          : normRole.includes('admin')
+            ? 'Admin'
+            : 'User'
+        const rawRole = normRole.includes('super')
+          ? 'Superadmin'
+          : normRole.includes('admin')
+            ? 'Admin'
+            : 'User'
+        return {
+          rowKey: item.isInvitation ? `inv-${item.invitationId}` : `usr-${item.id}`,
+          id: item.id,
+          invitationId: item.invitationId,
+          isInvitation: item.isInvitation,
+          idLabel: item.isInvitation || item.id === null ? '—' : String(item.id),
+          name: item.name,
+          username: item.username || '—',
+          email: item.email,
+          role: displayRole,
+          rawRole,
+          statusInvite: item.statusInvite || 'Aktif',
+        }
+      })
     } else {
       users.value = []
     }
-  } catch (err) {
+  } catch (err: any) {
     console.warn('Gagal memuat pengguna dari server:', err)
     users.value = []
+    resendStatus.value = 'error'
+    resendFeedback.value = err?.response?.data?.message || 'Gagal memuat data pengguna dari server.'
   } finally {
     isLoading.value = false
   }
+}
+
+onMounted(async () => {
+  await loadUsers()
 })
 
-// Filter & Pencarian
+// Filter, Pencarian & Pagination
 const searchQuery = ref('')
 const selectedRole = ref('Semua role')
+const currentPage = ref(1)
+const perPage = 10
 
 const filteredUsers = computed(() => {
   return users.value.filter((user) => {
     const q = searchQuery.value.trim().toLowerCase()
     const matchesSearch =
-        !q ||
-        user.name.toLowerCase().includes(q) ||
-        user.email.toLowerCase().includes(q)
+      !q ||
+      user.name.toLowerCase().includes(q) ||
+      user.username.toLowerCase().includes(q) ||
+      user.email.toLowerCase().includes(q)
 
     const matchesRole =
-        selectedRole.value === 'Semua role' || user.role === selectedRole.value
+      selectedRole.value === 'Semua role' || user.role === selectedRole.value
 
     return matchesSearch && matchesRole
   })
+})
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredUsers.value.length / perPage)))
+const paginatedUsers = computed(() => {
+  const start = (currentPage.value - 1) * perPage
+  return filteredUsers.value.slice(start, start + perPage)
+})
+
+watch([searchQuery, selectedRole], () => {
+  currentPage.value = 1
+})
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages
+  }
+})
+
+const activePercentage = computed(() => {
+  if (users.value.length === 0) return 0
+  const active = users.value.filter((u) => u.statusInvite === 'Aktif').length
+  return Math.round((active / users.value.length) * 100)
 })
 
 function handleGoToInvite() {
   router.push('/admin/users/invite')
 }
 
-function handleGoToEdit(id: number) {
+function handleGoToEdit(id: number | null) {
+  if (id === null) return
   router.push(`/admin/users/${id}/edit`)
 }
 
-async function handleDeleteUser(id: number) {
-  if (confirm('Apakah Anda yakin ingin menghapus akun pengguna ini?')) {
-    try {
-      await userService.deleteUser(id)
-    } catch (e) {
-      console.warn('Gagal menghapus user di server:', e)
+function handleDeleteUser(user: UserAdminItem) {
+  userToDelete.value = user
+  isDeleteModalOpen.value = true
+}
+
+async function confirmDeleteUser() {
+  if (!userToDelete.value) return
+  isDeleting.value = true
+  const target = userToDelete.value
+  try {
+    if (target.isInvitation && target.invitationId) {
+      await userService.deleteInvitation(target.invitationId)
+    } else if (target.id !== null) {
+      await userService.deleteUser(target.id)
     }
-    users.value = users.value.filter((u) => u.id !== id)
+    users.value = users.value.filter((u) => u.rowKey !== target.rowKey)
+    resendStatus.value = 'success'
+    resendFeedback.value = `Akun "${target.email}" berhasil dihapus.`
+    setTimeout(() => { resendFeedback.value = '' }, 3500)
+  } catch (err: any) {
+    resendStatus.value = 'error'
+    resendFeedback.value = err?.response?.data?.message || 'Gagal menghapus akun pengguna di server.'
+    setTimeout(() => { resendFeedback.value = '' }, 4000)
+  } finally {
+    isDeleting.value = false
+    isDeleteModalOpen.value = false
+    userToDelete.value = null
   }
 }
 
-async function handleResendInvite(email: string) {
+async function handleResendInvite(email: string, roleName?: string) {
   if (!email || email === '—') {
     resendStatus.value = 'error'
     resendFeedback.value = 'Alamat email tidak valid untuk pengiriman ulang undangan.'
@@ -105,10 +185,11 @@ async function handleResendInvite(email: string) {
   try {
     await userService.inviteUser({
       email: email.trim(),
-      role: 'User',
+      role: roleName || 'User',
     })
     resendStatus.value = 'success'
     resendFeedback.value = `Undangan aktivasi telah berhasil dikirim ulang ke: ${email}`
+    await loadUsers()
   } catch (err: any) {
     resendStatus.value = 'error'
     resendFeedback.value =
@@ -123,13 +204,13 @@ async function handleResendInvite(email: string) {
 
 <template>
   <div class="space-y-[24px] max-w-[1200px]">
-    <!-- Header & Breadcrumb -->
+    <!-- Header & Breadcrumb (Figma 353:50675) -->
     <div>
       <p class="font-normal text-[12px] text-[#2952cc] leading-[18px] mb-1">
-        Administrasi / User Admin
+        Administrasi / Pengguna
       </p>
       <h1 class="font-bold text-[28px] text-[#0f172a] leading-[36px]">
-        Kelola User Admin
+        Kelola Pengguna
       </h1>
       <p class="font-normal text-[14px] text-[#64748b] leading-[22px] mt-1">
         Atur akses, peran, dan status pengguna pada portal Jogja Center.
@@ -162,7 +243,7 @@ async function handleResendInvite(email: string) {
       </div>
     </transition>
 
-    <!-- 3 Metrik Stat Cards -->
+    <!-- 3 Metrik Stat Cards (Figma 353:50680) -->
     <div class="grid grid-cols-1 md:grid-cols-3 gap-[16px]">
       <!-- Card 1: Total Pengguna -->
       <div class="bg-white border border-[#c9971c] rounded-[12px] p-[16px] h-[88px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex items-center gap-[12px]">
@@ -182,189 +263,178 @@ async function handleResendInvite(email: string) {
         </div>
         <div class="flex flex-col gap-[2px]">
           <p class="text-[12px] text-[#64748b] leading-[18px]">Pengguna aktif</p>
-          <div class="flex items-baseline gap-[6px]">
-            <span class="text-[22px] font-bold text-[#0f172a] leading-[28px]">{{ users.filter(u => u.statusInvite === 'Aktif').length }}</span>
-            <span class="text-[12px] text-[#64748b] leading-[18px]">terdaftar di sistem</span>
-          </div>
+          <p class="text-[22px] font-bold text-[#0f172a] leading-[28px]">{{ users.filter(u => u.statusInvite === 'Aktif').length }}</p>
+          <p class="text-[12px] text-[#64748b] leading-[18px]">{{ activePercentage }}% dari seluruh akun</p>
         </div>
       </div>
 
       <!-- Card 3: Undangan Tertunda -->
       <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[16px] h-[88px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] flex items-center gap-[12px]">
-        <div class="bg-[#f1f5f9] rounded-[8px] size-[40px] flex items-center justify-center shrink-0 text-[#475569]">
+        <div class="bg-[#eaf0ff] rounded-[8px] size-[40px] flex items-center justify-center shrink-0 text-[#2952cc]">
           <Mail class="size-[20px]" />
         </div>
         <div class="flex flex-col gap-[2px]">
-          <p class="text-[12px] text-[#64748b] leading-[18px]">Undangan email</p>
-          <div class="flex items-baseline gap-[6px]">
-            <span class="text-[22px] font-bold text-[#0f172a] leading-[28px]">{{ users.filter(u => u.statusInvite !== 'Aktif').length }}</span>
-            <span class="text-[12px] text-[#64748b] leading-[18px]">tertunda</span>
-          </div>
+          <p class="text-[12px] text-[#64748b] leading-[18px]">Undangan tertunda</p>
+          <p class="text-[22px] font-bold text-[#0f172a] leading-[28px]">{{ users.filter(u => u.statusInvite !== 'Aktif').length }}</p>
+          <p class="text-[12px] text-[#64748b] leading-[18px]">Perlu aktivasi email</p>
         </div>
       </div>
     </div>
 
-    <!-- Main Container -->
-    <div class="bg-white border border-[#e2e8f0] rounded-[12px] p-[24px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] space-y-[20px]">
-      <!-- Actions Toolbar -->
-      <div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-[16px]">
-        <!-- Search & Filter Controls -->
-        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-[12px] flex-1">
-          <!-- Search Input -->
-          <div class="relative flex-1 max-w-[320px]">
-            <input
-                v-model="searchQuery"
-                type="text"
-                placeholder="Cari nama atau email..."
-                class="w-full h-[40px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
-            />
-          </div>
-
-          <!-- Role Filter Dropdown -->
-          <div class="relative w-full sm:w-[160px]">
-            <select
-                v-model="selectedRole"
-                class="w-full h-[40px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[14px] pr-[36px] text-[14px] leading-[20px] text-[#0f172a] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
-            >
-              <option value="Semua role">Semua role</option>
-              <option value="Super Admin">Super Admin</option>
-              <option value="Admin">Admin</option>
-              <option value="User">User</option>
-            </select>
-            <ChevronDown class="size-[16px] text-[#64748b] absolute right-[12px] top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-        </div>
-
-        <!-- Invite User Button -->
-        <button
-            type="button"
-            @click="handleGoToInvite"
-            class="h-[40px] px-[20px] rounded-[8px] bg-[#2952cc] hover:bg-[#1f3f96] text-white text-[14px] font-medium leading-[20px] transition cursor-pointer flex items-center justify-center shrink-0 shadow-xs"
-        >
-          + Invite User
-        </button>
+    <!-- Search & Filter Toolbar (Figma 353:50704 - Above Table Card) -->
+    <div class="flex flex-col sm:flex-row items-stretch sm:items-end gap-[12px] w-full">
+      <!-- Pencarian -->
+      <div class="flex flex-1 flex-col gap-[4px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Pencarian</label>
+        <input
+          v-model="searchQuery"
+          type="text"
+          placeholder="Cari nama atau email pengguna"
+          class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+        />
       </div>
 
-      <!-- Users Table -->
-      <div class="border border-[#e2e8f0] rounded-[8px] overflow-hidden">
-        <div class="overflow-x-auto">
-          <div class="min-w-[700px]">
-            <!-- Table Header -->
-            <div class="bg-[#f8fafc] border-b border-[#e2e8f0] grid grid-cols-12 text-[12px] font-semibold text-[#64748b] uppercase tracking-[0.48px] px-[20px] py-[12px]">
-              <div class="col-span-1">ID</div>
-              <div class="col-span-3">Nama</div>
-              <div class="col-span-3">Email</div>
-              <div class="col-span-2">Role</div>
-              <div class="col-span-1">Status</div>
-              <div class="col-span-2 text-right">Aksi</div>
+      <!-- Role Filter Dropdown -->
+      <div class="flex flex-col gap-[4px] items-start w-full sm:w-[176px]">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">Role</label>
+        <div class="relative w-full">
+          <select
+            v-model="selectedRole"
+            class="w-full h-[48px] appearance-none rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[36px] text-[14px] leading-[22px] text-[#475569] focus:border-[#2952cc] focus:outline-none transition shadow-xs cursor-pointer"
+          >
+            <option value="Semua role">Semua role</option>
+            <option value="Super Admin">Super Admin</option>
+            <option value="Admin">Admin</option>
+            <option value="User">User</option>
+          </select>
+          <ChevronDown class="size-[16px] text-[#64748b] absolute right-[14px] top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+      </div>
+
+      <!-- Invite User Button -->
+      <button
+        v-if="hasPermission('user', 'buat')"
+        type="button"
+        @click="handleGoToInvite"
+        class="h-[48px] w-full sm:w-[152px] rounded-[8px] bg-[#2952cc] hover:bg-[#1f3f96] text-white text-[14px] font-medium leading-[20px] transition cursor-pointer flex items-center justify-center shrink-0 shadow-xs"
+      >
+        Invite User
+      </button>
+    </div>
+
+    <!-- Users Table Card (Figma 353:50713) -->
+    <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] overflow-hidden">
+      <div class="overflow-x-auto">
+        <div class="min-w-[1000px]">
+          <!-- Table Header -->
+          <div class="bg-[#f1f5f9] h-[44px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px] px-[16px] select-none">
+            <div class="w-[40px] shrink-0">ID</div>
+            <div class="w-[210px] shrink-0">NAMA LENGKAP</div>
+            <div class="w-[120px] shrink-0">USERNAME</div>
+            <div class="flex-1 min-w-[240px]">EMAIL</div>
+            <div class="w-[120px] shrink-0">ROLE</div>
+            <div class="w-[130px] shrink-0">STATUS INVITE</div>
+            <div class="w-[150px] shrink-0 text-center">AKSI</div>
+          </div>
+
+          <!-- Loading State -->
+          <div
+            v-if="isLoading"
+            class="p-[32px] text-center text-[#64748b] text-[13px] border-t border-[#e2e8f0]"
+          >
+            Memuat data pengguna...
+          </div>
+
+          <!-- Empty State -->
+          <div
+            v-else-if="filteredUsers.length === 0"
+            class="p-[32px] text-center text-[#64748b] text-[13px] border-t border-[#e2e8f0]"
+          >
+            Belum ada data pengguna yang sesuai.
+          </div>
+
+          <!-- Table Rows -->
+          <div
+            v-else
+            v-for="user in paginatedUsers"
+            :key="user.rowKey"
+            class="border-t border-[#e2e8f0] h-[64px] flex items-center px-[16px] hover:bg-[#f8fafc] transition text-[14px] text-[#0f172a]"
+          >
+            <!-- ID -->
+            <div class="w-[40px] shrink-0 text-[#64748b] font-medium text-[14px] leading-[20px]">
+              {{ user.idLabel }}
             </div>
 
-            <!-- Loading State -->
-            <div
-              v-if="isLoading"
-              class="p-[32px] text-center text-[#64748b] text-[13px]"
-            >
-              Memuat data pengguna...
+            <!-- NAMA LENGKAP -->
+            <div class="w-[210px] shrink-0 font-medium text-[14px] leading-[20px] text-[#0f172a] truncate pr-3">
+              {{ user.name }}
             </div>
 
-            <!-- Empty State -->
-            <div
-              v-else-if="filteredUsers.length === 0"
-              class="p-[32px] text-center text-[#64748b] text-[13px]"
-            >
-              Belum ada data pengguna yang sesuai.
+            <!-- USERNAME -->
+            <div class="w-[120px] shrink-0 text-[12px] leading-[18px] text-[#64748b] truncate pr-2">
+              {{ user.username }}
             </div>
 
-            <!-- Table Rows -->
-            <div
-                v-else
-                v-for="user in filteredUsers"
-                :key="user.id"
-                class="border-b border-[#e2e8f0] last:border-b-0 grid grid-cols-12 items-center px-[20px] py-[14px] hover:bg-[#f8fafc] transition text-[14px] text-[#0f172a]"
-            >
-              <!-- ID -->
-              <div class="col-span-1 text-[#64748b] font-mono text-[13px]">
-                {{ user.id }}
-              </div>
+            <!-- EMAIL -->
+            <div class="flex-1 min-w-[240px] text-[14px] leading-[22px] text-[#475569] truncate pr-3">
+              {{ user.email }}
+            </div>
 
-              <!-- Nama -->
-              <div class="col-span-3 font-medium flex items-center gap-[8px]">
-                <div class="size-[32px] rounded-full bg-[#f1f5f9] flex items-center justify-center text-[12px] font-bold text-[#475569] shrink-0">
-                  {{ user.name.slice(0, 2).toUpperCase() }}
-                </div>
-                <span class="truncate">{{ user.name }}</span>
-              </div>
+            <!-- ROLE -->
+            <div class="w-[120px] shrink-0 text-[14px] font-normal leading-[22px] text-[#475569] truncate pr-2">
+              {{ user.role }}
+            </div>
 
-              <!-- Email -->
-              <div class="col-span-3 text-[#475569] truncate pr-2">
-                {{ user.email }}
-              </div>
+            <!-- STATUS INVITE -->
+            <div class="w-[130px] shrink-0">
+              <span
+                :class="[
+                  user.statusInvite === 'Aktif'
+                    ? 'bg-[#d6e9fd] text-[#0775c5]'
+                    : user.statusInvite === 'Belum Aktif'
+                    ? 'bg-[#f1f5f9] text-[#475569]'
+                    : 'bg-[#ffece9] text-[#d33027]',
+                  'text-[12px] leading-[18px] font-normal px-[8px] py-[4px] rounded-full inline-block whitespace-nowrap'
+                ]"
+              >
+                {{ user.statusInvite }}
+              </span>
+            </div>
 
-              <!-- Role -->
-              <div class="col-span-2">
-                <span
-                    :class="[
-                    user.role === 'Super Admin'
-                      ? 'bg-[#d6e9fd] text-[#0775c5]'
-                      : user.role === 'Admin'
-                      ? 'bg-[#eaf0ff] text-[#2952cc]'
-                      : 'bg-[#f1f5f9] text-[#475569]',
-                    'text-[12px] font-normal px-[8px] py-[2px] rounded-full inline-block whitespace-nowrap'
-                  ]"
-                >
-                  {{ user.role }}
-                </span>
-              </div>
+            <!-- AKSI -->
+            <div class="w-[150px] shrink-0 flex items-center justify-center gap-[8px]">
+              <!-- Edit button -->
+              <button
+                v-if="hasPermission('user', 'ubah') && !user.isInvitation && user.id !== null"
+                type="button"
+                @click="handleGoToEdit(user.id)"
+                class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
+                title="Edit User"
+              >
+                <Pencil class="size-[16px]" />
+              </button>
 
-              <!-- Status -->
-              <div class="col-span-1">
-                <span
-                    :class="[
-                    user.statusInvite === 'Aktif'
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : user.statusInvite === 'Belum Aktif'
-                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                      : 'bg-rose-50 text-rose-700 border border-rose-200',
-                    'text-[11px] font-medium px-[6px] py-[2px] rounded-md inline-block whitespace-nowrap'
-                  ]"
-                >
-                  {{ user.statusInvite }}
-                </span>
-              </div>
+              <!-- Delete button -->
+              <button
+                v-if="hasPermission('user', 'hapus')"
+                type="button"
+                @click="handleDeleteUser(user)"
+                class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
+                title="Hapus User"
+              >
+                <Trash2 class="size-[16px]" />
+              </button>
 
-              <!-- Aksi -->
-              <div class="col-span-2 flex items-center justify-end gap-[8px]">
-                <!-- Edit button -->
-                <button
-                    type="button"
-                    @click="handleGoToEdit(user.id)"
-                    class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
-                    title="Edit User"
-                >
-                  <Pencil class="size-[16px]" />
-                </button>
-
-                <!-- Delete button -->
-                <button
-                    type="button"
-                    @click="handleDeleteUser(user.id)"
-                    class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
-                    title="Hapus User"
-                >
-                  <Trash2 class="size-[16px]" />
-                </button>
-
-                <!-- Resend Mail button (for expired or demonstration) -->
-                <button
-                    v-if="user.statusInvite === 'Expired'"
-                    type="button"
-                    @click="handleResendInvite(user.email)"
-                    class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
-                    title="Kirim ulang undangan email"
-                >
-                  <Mail class="size-[16px]" />
-                </button>
-              </div>
+              <!-- Resend Mail button -->
+              <button
+                v-if="(user.statusInvite === 'Expired' || user.statusInvite === 'Belum Aktif') && hasPermission('user', 'buat')"
+                type="button"
+                @click="handleResendInvite(user.email, user.rawRole)"
+                class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
+                title="Kirim ulang undangan email"
+              >
+                <Mail class="size-[16px]" />
+              </button>
             </div>
           </div>
         </div>
@@ -372,30 +442,50 @@ async function handleResendInvite(email: string) {
 
       <!-- Table Footer / Pagination -->
       <div class="border-t border-[#e2e8f0] p-[16px] flex items-center justify-between text-[12px] text-[#64748b]">
-        <span>Menampilkan {{ filteredUsers.length }} dari {{ users.length }} pengguna</span>
+        <span>Menampilkan {{ filteredUsers.length ? `${(currentPage - 1) * perPage + 1}–${Math.min(currentPage * perPage, filteredUsers.length)}` : '0' }} dari {{ filteredUsers.length }} pengguna</span>
         <div class="flex items-center gap-[4px]">
           <button
-              type="button"
-              class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 cursor-pointer disabled:opacity-40"
-              disabled
+            type="button"
+            @click="currentPage > 1 && currentPage--"
+            :disabled="currentPage <= 1"
+            class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronLeft class="size-[16px]" />
           </button>
           <button
-              type="button"
-              class="size-[32px] rounded-[8px] bg-[#2952cc] border border-[#2952cc] text-white font-normal flex items-center justify-center text-[12px]"
+            v-for="page in totalPages"
+            :key="page"
+            type="button"
+            @click="currentPage = page"
+            :class="[
+              'size-[32px] rounded-[8px] border font-normal flex items-center justify-center text-[12px] cursor-pointer transition',
+              page === currentPage
+                ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-slate-50',
+            ]"
           >
-            1
+            {{ page }}
           </button>
           <button
-              type="button"
-              class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 cursor-pointer"
-              disabled
+            type="button"
+            @click="currentPage < totalPages && currentPage++"
+            :disabled="currentPage >= totalPages"
+            class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <ChevronRight class="size-[16px]" />
           </button>
         </div>
       </div>
     </div>
+
+    <!-- Modal Konfirmasi Hapus -->
+    <ConfirmDeleteModal
+      :is-open="isDeleteModalOpen"
+      :is-loading="isDeleting"
+      title="Hapus Pengguna?"
+      :message="userToDelete?.isInvitation ? `Apakah Anda yakin ingin membatalkan undangan untuk ${userToDelete?.email}?` : `Apakah Anda yakin ingin menghapus akun ${userToDelete?.name || ''}?`"
+      @confirm="confirmDeleteUser"
+      @cancel="isDeleteModalOpen = false"
+    />
   </div>
 </template>

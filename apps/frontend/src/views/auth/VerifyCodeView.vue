@@ -7,7 +7,7 @@ import { authService } from '@/services/authService'
 
 const router = useRouter()
 
-const userEmail = ref('nadia@gmail.com')
+const userEmail = ref('')
 const digits = ref(['', '', '', '', '', '', '', '', '']) // 9 digits matching Figma
 const inputRefs = ref<HTMLInputElement[]>([])
 
@@ -19,18 +19,13 @@ const errorMessage = ref('')
 
 onMounted(() => {
   const saved = sessionStorage.getItem('reset_email')
-  if (saved) {
-    userEmail.value = saved
+  const resetId = sessionStorage.getItem('reset_id')
+  if (!saved || !resetId) {
+    router.replace('/forgot-password')
+    return
   }
 
-  const debugCode = sessionStorage.getItem('debug_reset_code')
-  if (debugCode && debugCode.length === 9) {
-    debugCode.split('').forEach((c, idx) => {
-      digits.value[idx] = c
-    })
-    sessionStorage.removeItem('debug_reset_code')
-  }
-
+  userEmail.value = saved
   startCountdown()
 
   setTimeout(() => {
@@ -88,20 +83,24 @@ function handlePaste(event: ClipboardEvent) {
 
 async function handleResend() {
   if (countdown.value > 0) return
+  if (!userEmail.value) {
+    router.replace('/forgot-password')
+    return
+  }
   errorMessage.value = ''
-  startCountdown()
 
   try {
     const resetId = sessionStorage.getItem('reset_id') || undefined
     const res = await authService.requestReset({ email: userEmail.value, id: resetId })
     if (res && res.token) {
       sessionStorage.setItem('reset_id', res.token)
+      startCountdown()
+    } else {
+      errorMessage.value = 'Gagal mengirim ulang kode verifikasi.'
     }
-    if (res && (res as any).code) {
-      sessionStorage.setItem('debug_reset_code', String((res as any).code))
-    }
-  } catch {
-    // Keep local countdown running
+  } catch (error: any) {
+    errorMessage.value =
+      error.response?.data?.message || 'Gagal mengirim ulang kode verifikasi. Silakan coba lagi.'
   }
 }
 
@@ -116,8 +115,8 @@ async function handleVerify() {
 
   const resetId = sessionStorage.getItem('reset_id')
   if (!resetId) {
-    sessionStorage.setItem('reset_code_verified', 'true')
-    router.push('/reset-password')
+    errorMessage.value = 'Sesi verifikasi tidak ditemukan atau telah kedaluwarsa.'
+    router.replace('/forgot-password')
     return
   }
 
@@ -125,9 +124,11 @@ async function handleVerify() {
 
   try {
     const res = await authService.validateReset({ id: resetId, code })
-    if (res && res.token) {
-      sessionStorage.setItem('reset_token', res.token)
+    if (!res || !res.token) {
+      errorMessage.value = 'Token verifikasi tidak valid.'
+      return
     }
+    sessionStorage.setItem('reset_token', res.token)
     sessionStorage.setItem('reset_code_verified', 'true')
     router.push('/reset-password')
   } catch (error: any) {

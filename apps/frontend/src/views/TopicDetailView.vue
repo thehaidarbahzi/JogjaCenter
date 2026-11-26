@@ -9,7 +9,7 @@ import {
   Check,
   Lock,
   Clock3,
-  FolderOpen,
+  Search,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -20,6 +20,7 @@ const topicId = computed(() => (route.params.topic as string) || 'pariwisata')
 const matchingMenuName = ref('')
 const isBackendCategory = ref(false)
 const isLoading = ref(true)
+const fetchError = ref('')
 
 const topicTitle = computed(() => {
   if (matchingMenuName.value) return matchingMenuName.value
@@ -94,10 +95,11 @@ const allDashboards = ref<DashboardItem[]>([])
 
 async function loadBackendTopicDashboards() {
   isLoading.value = true
+  fetchError.value = ''
   try {
     const [menus, contents] = await Promise.all([
-      menuService.getAll().catch(() => []),
-      dashboardContentService.getAll().catch(() => []),
+      menuService.getAll(),
+      dashboardContentService.getAll(),
     ])
 
     const t = topicId.value.toLowerCase()
@@ -125,9 +127,10 @@ async function loadBackendTopicDashboards() {
       isBackendCategory.value = false
       allDashboards.value = []
     }
-  } catch (e) {
+  } catch (e: any) {
     console.warn('Gagal memuat dashboard spesifik dari server:', e)
     allDashboards.value = []
+    fetchError.value = e?.response?.data?.message || 'Gagal memuat daftar dashboard dari server.'
   } finally {
     isLoading.value = false
   }
@@ -159,7 +162,7 @@ const filteredDashboards = computed(() => {
       item.description.toLowerCase().includes(q)
 
     let matchesStatus = true
-    if (isAdmin.value || isSuperadmin.value) {
+    if (isAuthenticated.value) {
       if (selectedStatus.value === 'public') {
         matchesStatus = item.isPublic
       } else if (selectedStatus.value === 'private') {
@@ -219,20 +222,22 @@ function handleOpenDashboard(item: { id: string; title: string; isPublic?: boole
 </script>
 
 <template>
-  <div class="space-y-[32px] w-full max-w-[1200px] mx-auto pb-16">
-    <!-- Breadcrumb & Header (Figma 46:22278) -->
+  <div class="flex flex-col gap-[12px] w-full max-w-[1200px] mx-auto pb-16">
+    <!-- Breadcrumb (Figma 353:51733) -->
+    <nav class="text-[14px] leading-[20px] font-medium flex items-center gap-[8px]">
+      <router-link to="/dashboard" class="text-[#64748b] hover:underline">Dashboard</router-link>
+      <span class="text-[#64748b]">/</span>
+      <span class="text-[#0775c5] capitalize">{{ topicTitle }}</span>
+    </nav>
+
+    <!-- Page Heading (Figma 353:51739) -->
     <div class="flex items-end justify-between w-full">
       <div class="flex flex-col gap-[8px] items-start w-full">
-        <nav class="text-[12px] text-[#2952cc] font-normal flex items-center gap-[6px]">
-          <router-link to="/dashboard" class="hover:underline">Dashboard</router-link>
-          <span class="text-[#64748b]">/</span>
-          <span class="text-[#64748b] capitalize">{{ topicTitle }}</span>
-        </nav>
         <h1 class="font-semibold text-[28px] leading-[36px] text-[#0f172a] w-full">
           {{ topicTitle }}
         </h1>
         <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
-          Daftar dashboard dan indikator sektor {{ topicTitle.toLowerCase() }}
+          Pantau data dan informasi berdasarkan kategori
         </p>
       </div>
     </div>
@@ -267,7 +272,7 @@ function handleOpenDashboard(item: { id: string; title: string; isPublic?: boole
 
     <!-- Filter Status Row: Below Search Bar (Figma Frame 2 46:23894 / 46:23895) -->
     <div
-      v-if="isAdmin || isSuperadmin"
+      v-if="isAuthenticated"
       ref="statusDropdownRef"
       class="relative flex items-center h-[48px] w-full"
     >
@@ -315,13 +320,28 @@ function handleOpenDashboard(item: { id: string; title: string; isPublic?: boole
       </div>
     </div>
 
-    <!-- Skeleton Loading State (Figma 46:23878) -->
+    <!-- API Error State -->
+    <div
+      v-if="fetchError"
+      class="bg-rose-50 border border-rose-200 rounded-[12px] p-4 text-[13px] text-rose-800 flex items-center justify-between"
+    >
+      <span>{{ fetchError }}</span>
+      <button
+        type="button"
+        @click="loadBackendTopicDashboards"
+        class="text-[#2952cc] hover:underline font-medium cursor-pointer"
+      >
+        Muat ulang
+      </button>
+    </div>
+
+    <!-- Skeleton Loading State (Figma: 4 columns, gap 24px) -->
     <div
       v-if="isLoading"
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] w-full"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[24px] w-full"
     >
       <div
-        v-for="i in 3"
+        v-for="i in 4"
         :key="i"
         class="bg-white border border-[#e2e8f0] rounded-[12px] h-[142px] p-[16px] shadow-[0px_4px_12px_0px_rgba(0,0,0,0.05)] flex flex-col justify-between animate-pulse"
       >
@@ -334,15 +354,14 @@ function handleOpenDashboard(item: { id: string; title: string; isPublic?: boole
         </div>
         <div class="flex items-center justify-between pt-4">
           <div class="h-[14px] bg-slate-100 rounded w-1/3"></div>
-          <div class="h-[14px] bg-slate-200 rounded w-10"></div>
         </div>
       </div>
     </div>
 
-    <!-- Dashboards Grid (Figma 46:23878) -->
+    <!-- Dashboards Grid (Figma 353:51748: 4 columns) -->
     <div
       v-else-if="paginatedDashboards.length > 0"
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-[24px] w-full"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-[24px] w-full"
     >
       <div
         v-for="item in paginatedDashboards"
@@ -379,35 +398,32 @@ function handleOpenDashboard(item: { id: string; title: string; isPublic?: boole
           </div>
         </div>
 
-        <!-- Card Footer -->
-        <div class="flex items-center justify-between">
+        <!-- Card Footer (Figma 353:51757) -->
+        <div class="flex items-center">
           <div class="flex items-center gap-[4px] text-[12px] text-[#64748b] leading-[18px]">
             <Clock3 class="size-[14px]" />
             <span>Diperbarui {{ item.updated }}</span>
           </div>
-          <p class="font-medium text-[14px] leading-[20px] text-[#0775c5] whitespace-nowrap group-hover:underline">
-            Lihat
-          </p>
         </div>
       </div>
     </div>
 
-    <!-- Empty State -->
-    <div v-else class="text-center py-16 bg-white rounded-[12px] border border-[#e2e8f0] p-8 shadow-xs">
-      <div class="size-[48px] bg-slate-100 text-[#64748b] rounded-full flex items-center justify-center mx-auto mb-3">
-        <FolderOpen class="size-[24px]" />
+    <!-- Empty State (Figma 353:51674) -->
+    <div
+      v-else
+      class="bg-white border border-[#e2e8f0] rounded-[12px] min-h-[750px] flex flex-col items-center justify-center gap-[16px] p-8 text-center w-full"
+    >
+      <div class="size-[72px] rounded-full bg-[#d6e9fd] flex items-center justify-center shrink-0">
+        <Search class="size-[32px] text-[#0775c5]" />
       </div>
-      <h3 class="text-[14px] font-semibold text-[#0f172a]">Tidak ada dashboard ditemukan</h3>
-      <p class="text-[12px] text-[#64748b] mt-1 max-w-sm mx-auto">
-        Dashboard dengan kata kunci "{{ activeSearch }}" atau filter status saat ini tidak ditemukan di kategori {{ topicTitle }}.
-      </p>
-      <button
-        type="button"
-        @click="handleReset"
-        class="mt-4 px-4 py-2 bg-[#2952cc] text-white rounded-[8px] text-[12px] font-medium hover:bg-blue-700 transition cursor-pointer"
-      >
-        Reset Pencarian
-      </button>
+      <div class="flex flex-col items-center gap-[8px]">
+        <h3 class="text-[16px] font-semibold leading-[24px] text-[#0f172a]">
+          Hasil tidak ditemukan
+        </h3>
+        <p class="text-[14px] font-normal leading-[22px] text-[#64748b]">
+          Coba kata kunci lain
+        </p>
+      </div>
     </div>
 
     <!-- Pagination (Figma 46:22303 / 46:23870) -->

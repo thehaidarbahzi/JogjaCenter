@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { menuService, type MenuItem } from '@/services/menuService'
@@ -17,7 +17,7 @@ import {
 } from 'lucide-vue-next'
 
 const router = useRouter()
-const { canCreateParent } = useAuth()
+const { canCreateParent, canEditParent, canDeleteParent } = useAuth()
 
 export interface CategoryItem {
   id: number
@@ -29,61 +29,15 @@ export interface CategoryItem {
   updatedAt: string
 }
 
-const defaultCategories: CategoryItem[] = [
-  {
-    id: 1,
-    idLabel: '—',
-    name: 'Ekonomi',
-    description: 'Data pertumbuhan ekonomi, inflasi, investasi, dan ketenagakerjaan Kota Yogyakarta.',
-    publication: 'Public',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-  {
-    id: 2,
-    idLabel: '—',
-    name: 'Kesehatan',
-    description: 'Data layanan kesehatan dan kondisi kesehatan masyarakat Kota Yogyakarta.',
-    publication: 'Private',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-  {
-    id: 3,
-    idLabel: '—',
-    name: 'Pariwisata',
-    description: 'Data destinasi, kunjungan wisatawan, dan perkembangan pariwisata kota.',
-    publication: 'Draft',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-  {
-    id: 4,
-    idLabel: '—',
-    name: 'Pendidikan',
-    description: 'Data fasilitas pendidikan, peserta didik, dan capaian pendidikan daerah.',
-    publication: 'Public',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-  {
-    id: 5,
-    idLabel: '—',
-    name: 'Transportasi',
-    description: 'Data mobilitas, angkutan umum, dan infrastruktur transportasi kota.',
-    publication: 'Public',
-    createdAt: '—',
-    updatedAt: '—',
-  },
-]
-
 const categories = ref<CategoryItem[]>([])
 const isLoading = ref(false)
 
-// Delete confirmation modal state
+// Delete confirmation modal & feedback state
 const isDeleteModalOpen = ref(false)
 const categoryToDelete = ref<{ id: number; name: string } | null>(null)
 const isDeleting = ref(false)
+const actionFeedback = ref('')
+const actionStatus = ref<'success' | 'error'>('error')
 
 function formatDate(isoStr?: string) {
   if (!isoStr) return '—'
@@ -118,8 +72,10 @@ async function fetchCategories() {
     if (Array.isArray(items)) {
       categories.value = items.map(mapApiToCategory)
     }
-  } catch (err) {
+  } catch (err: any) {
     console.warn('Gagal mengambil data kategori dari backend:', err)
+    actionStatus.value = 'error'
+    actionFeedback.value = err?.response?.data?.message || 'Gagal memuat data kategori dari server.'
   } finally {
     isLoading.value = false
   }
@@ -131,6 +87,8 @@ onMounted(() => {
 
 const searchQuery = ref('')
 const selectedStatus = ref('Semua status')
+const currentPage = ref(1)
+const perPage = 10
 
 const totalKategori = computed(() => categories.value.length)
 const totalPublic = computed(() => categories.value.filter((c) => c.publication === 'Public').length)
@@ -154,6 +112,22 @@ const filteredCategories = computed(() => {
   })
 })
 
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredCategories.value.length / perPage)))
+const paginatedCategories = computed(() => {
+  const start = (currentPage.value - 1) * perPage
+  return filteredCategories.value.slice(start, start + perPage)
+})
+
+watch([searchQuery, selectedStatus], () => {
+  currentPage.value = 1
+})
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages
+  }
+})
+
 function handleGoToCreate() {
   router.push('/admin/parents/create')
 }
@@ -170,13 +144,21 @@ function handleDeleteCategory(id: number, name: string) {
 async function confirmDeleteCategory() {
   if (!categoryToDelete.value) return
   isDeleting.value = true
+  actionFeedback.value = ''
   const id = categoryToDelete.value.id
   try {
     await menuService.delete(id)
-  } catch (e) {
-    console.warn('Backend delete failed, removing locally:', e)
-  } finally {
     categories.value = categories.value.filter((p) => p.id !== id)
+    actionStatus.value = 'success'
+    actionFeedback.value = 'Kategori berhasil dihapus.'
+    setTimeout(() => { actionFeedback.value = '' }, 3500)
+  } catch (err: any) {
+    console.warn('Backend delete failed:', err)
+    actionStatus.value = 'error'
+    actionFeedback.value =
+      err?.response?.data?.message || 'Gagal menghapus kategori. Pastikan tidak ada dashboard terkait.'
+    setTimeout(() => { actionFeedback.value = '' }, 4500)
+  } finally {
     isDeleting.value = false
     isDeleteModalOpen.value = false
     categoryToDelete.value = null
@@ -197,6 +179,26 @@ async function confirmDeleteCategory() {
       <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
         Kelola nama, deskripsi, dan status kategori untuk pengelompokan dashboard pemerintah kota.
       </p>
+    </div>
+
+    <!-- Action Feedback Banner -->
+    <div
+      v-if="actionFeedback"
+      :class="[
+        'p-3.5 rounded-[8px] text-[13px] font-medium flex items-center justify-between shadow-xs',
+        actionStatus === 'success'
+          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+          : 'bg-rose-50 border border-rose-200 text-rose-800',
+      ]"
+    >
+      <span>{{ actionFeedback }}</span>
+      <button
+        type="button"
+        @click="actionFeedback = ''"
+        class="cursor-pointer font-bold ml-2 text-base leading-none hover:opacity-75"
+      >
+        ×
+      </button>
     </div>
 
     <!-- Parent Summary (3 Cards - Figma 1:7466) -->
@@ -285,7 +287,7 @@ async function confirmDeleteCategory() {
     <!-- Parent Table Card (Figma 1:7496) -->
     <div class="bg-white border border-[#e2e8f0] flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] w-full">
       <!-- Table Heading (h-[44px], bg-[#f1f5f9]) -->
-      <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase tracking-wider w-full select-none">
+      <div class="bg-[#f1f5f9] flex font-normal h-[44px] items-center leading-[18px] px-[16px] text-[12px] text-[#475569] uppercase w-full select-none">
         <span class="w-[48px] shrink-0">ID</span>
         <span class="w-[158px] shrink-0">NAMA</span>
         <span class="w-[330px] shrink-0">DESKRIPSI</span>
@@ -305,7 +307,7 @@ async function confirmDeleteCategory() {
         </div>
         <div
           v-else
-          v-for="cat in filteredCategories"
+          v-for="cat in paginatedCategories"
           :key="cat.id"
           class="flex h-[72px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
         >
@@ -367,6 +369,7 @@ async function confirmDeleteCategory() {
           <!-- AKSI (34px buttons with Pencil and Trash2) -->
           <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
             <button
+              v-if="canEditParent"
               type="button"
               @click="handleGoToEdit(cat.id)"
               class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
@@ -375,6 +378,7 @@ async function confirmDeleteCategory() {
               <Pencil class="size-[16px]" />
             </button>
             <button
+              v-if="canDeleteParent"
               type="button"
               @click="handleDeleteCategory(cat.id, cat.name)"
               class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition cursor-pointer"
@@ -388,22 +392,35 @@ async function confirmDeleteCategory() {
 
       <!-- Table Footer (Pagination - Figma 1:7595) -->
       <div class="border-t border-[#e2e8f0] flex items-center justify-between p-[16px] w-full text-[12px] leading-[18px] text-[#64748b]">
-        <span>Menampilkan 1–{{ filteredCategories.length }} dari {{ filteredCategories.length }} kategori</span>
+        <span>Menampilkan {{ filteredCategories.length ? `${(currentPage - 1) * perPage + 1}–${Math.min(currentPage * perPage, filteredCategories.length)}` : '0' }} dari {{ filteredCategories.length }} kategori</span>
         <div class="flex gap-[4px] items-center">
           <button
             type="button"
-            disabled
-            class="border border-[#e2e8f0] flex items-center justify-center opacity-50 rounded-[8px] size-[32px] cursor-not-allowed"
+            @click="currentPage > 1 && currentPage--"
+            :disabled="currentPage <= 1"
+            class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[32px] bg-white text-[#64748b] hover:bg-slate-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <ChevronLeft class="size-[16px]" />
           </button>
-          <div class="bg-[#2952cc] flex items-center justify-center rounded-[8px] size-[32px] text-white font-normal text-[12px]">
-            1
-          </div>
+          <button
+            v-for="page in totalPages"
+            :key="page"
+            type="button"
+            @click="currentPage = page"
+            :class="[
+              'flex items-center justify-center rounded-[8px] size-[32px] font-normal text-[12px] cursor-pointer transition border',
+              page === currentPage
+                ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                : 'bg-white border-[#e2e8f0] text-[#475569] hover:bg-slate-50',
+            ]"
+          >
+            {{ page }}
+          </button>
           <button
             type="button"
-            disabled
-            class="border border-[#e2e8f0] flex items-center justify-center opacity-50 rounded-[8px] size-[32px] cursor-not-allowed"
+            @click="currentPage < totalPages && currentPage++"
+            :disabled="currentPage >= totalPages"
+            class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[32px] bg-white text-[#475569] hover:bg-slate-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <ChevronRight class="size-[16px]" />
           </button>

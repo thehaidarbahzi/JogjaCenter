@@ -24,6 +24,7 @@ export interface BannerSettings {
   title: string
   description: string
   ctaText: string
+  ctaLink?: string
   isEnabled: boolean
   imageUrl?: string
   imageName?: string
@@ -91,6 +92,7 @@ export const usePreferencesStore = defineStore('preferences', () => {
     description:
       'Pantau perkembangan Daerah Istimewa Yogyakarta dan temukan informasi publik yang akurat, terintegrasi, serta mudah dipahami dalam satu pusat data.',
     ctaText: 'Lihat Dashboard',
+    ctaLink: '/dashboard',
     isEnabled: true,
     imageUrl: '',
     imageName: 'tugu.jpg',
@@ -207,9 +209,13 @@ export const usePreferencesStore = defineStore('preferences', () => {
 
     const socialImage = banner.value.imageUrl || identitas.value.logoUrl
     if (socialImage) {
-      const fullImgUrl = socialImage.startsWith('http')
-        ? socialImage
-        : `${window.location.origin}${socialImage.startsWith('/') ? '' : '/'}${socialImage}`
+      const fullImgUrl =
+        socialImage.startsWith('http://') ||
+        socialImage.startsWith('https://') ||
+        socialImage.startsWith('data:') ||
+        socialImage.startsWith('blob:')
+          ? socialImage
+          : `${window.location.origin}${socialImage.startsWith('/') ? '' : '/'}${socialImage}`
       setOrUpdateMetaTag('og:image', fullImgUrl)
       setOrUpdateMetaTag('twitter:image', fullImgUrl)
     }
@@ -261,11 +267,14 @@ export const usePreferencesStore = defineStore('preferences', () => {
           if (item.key === 'banner_title' && item.value) banner.value.title = item.value
           else if (item.key === 'banner_description' && item.value) banner.value.description = item.value
           else if (item.key === 'banner_ctaText' && item.value) banner.value.ctaText = item.value
+          else if (item.key === 'banner_ctaLink' && item.value) banner.value.ctaLink = item.value
           else if (item.key === 'banner_imageUrl' && item.value) banner.value.imageUrl = resolveAssetUrl(item.value)
+          else if (item.key === 'banner_isEnabled') banner.value.isEnabled = item.value === '1' || item.value === 'true'
         }
 
         if (!loadedSections.has('identitas')) {
           if (item.key === 'identitas_appName' && item.value) identitas.value.appName = item.value
+          else if (item.key === 'identitas_institutionName' && item.value !== undefined) identitas.value.institutionName = item.value
           else if (item.key === 'identitas_logoUrl' && item.value) identitas.value.logoUrl = resolveAssetUrl(item.value)
           else if (item.key === 'identitas_faviconUrl' && item.value) identitas.value.faviconUrl = resolveAssetUrl(item.value)
         }
@@ -284,6 +293,8 @@ export const usePreferencesStore = defineStore('preferences', () => {
           else if (item.key === 'footer_phone' && item.value) footer.value.phone = item.value
           else if (item.key === 'footer_email' && item.value) footer.value.email = item.value
           else if (item.key === 'footer_copyright' && item.value) footer.value.copyright = item.value
+          else if (item.key === 'footer_instagram' && item.value !== undefined) footer.value.instagram = item.value
+          else if (item.key === 'footer_youtube' && item.value !== undefined) footer.value.youtube = item.value
         }
 
         if (!loadedSections.has('metadata')) {

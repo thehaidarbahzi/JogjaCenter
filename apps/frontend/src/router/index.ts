@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import PublicLayout from '@/layouts/PublicLayout.vue'
 import AdminLayout from '@/layouts/AdminLayout.vue'
-import { normalizeRole } from '@/composables/useAuth'
+import { normalizeRole, useAuth, refreshAuthPermissions, getStoredToken, getStoredUserRaw } from '@/composables/useAuth'
 
 const routes = [
     // Public
@@ -178,9 +178,9 @@ export const router = createRouter({
 })
 
 // Route Authorization Guard
-router.beforeEach((to, _from, next) => {
-    const token = localStorage.getItem('token')
-    const userRaw = localStorage.getItem('user')
+router.beforeEach(async (to, _from, next) => {
+    const token = getStoredToken()
+    const userRaw = getStoredUserRaw()
     let role = 'User'
 
     if (userRaw) {
@@ -189,6 +189,24 @@ router.beforeEach((to, _from, next) => {
             role = normalizeRole(parsed.role)
         } catch {
             // fallback to User
+        }
+    }
+
+    // 0. Guard multi-step password reset routes against direct/stale access
+    if (to.path === '/verify-code') {
+        const resetId = sessionStorage.getItem('reset_id')
+        const resetEmail = sessionStorage.getItem('reset_email')
+        if (!resetId || !resetEmail) {
+            return next('/forgot-password')
+        }
+    }
+
+    if (to.path === '/reset-password') {
+        const resetId = sessionStorage.getItem('reset_id')
+        const resetToken = sessionStorage.getItem('reset_token')
+        const resetVerified = sessionStorage.getItem('reset_code_verified')
+        if (!resetId || !resetToken || resetVerified !== 'true') {
+            return next('/forgot-password')
         }
     }
 
@@ -218,26 +236,61 @@ router.beforeEach((to, _from, next) => {
         return next({ path: '/login', query: { redirect: to.fullPath } })
     }
 
-    // 3. User role has read-only access limited strictly to login and monitoring dashboards (/dashboard*)
-    // All /admin/* features are hidden & inaccessible
-    if (isAdminRoute && role === 'User') {
-        return next('/dashboard')
-    }
+    // 3. Superadmin always has full access; all other roles follow dynamic RBAC permissions
+    if (isAdminRoute) {
+        await refreshAuthPermissions()
+        const { isSuperadmin, canViewAdministration, canManageRoles, hasPermission } = useAuth()
 
-    // 4. Admin role:
-    // Can access: /admin/parents (including create), /admin/dashboards, /admin/superset, /admin/logs
-    // Forbidden: /admin/users, /admin/roles, /admin/preferences
-    if (isAdminRoute && role === 'Admin') {
-        if (
-            to.path.startsWith('/admin/users') ||
-            to.path.startsWith('/admin/roles') ||
-            to.path.startsWith('/admin/preferences')
-        ) {
+        if (isSuperadmin.value) {
+            return next()
+        }
+
+        if (!canViewAdministration.value) {
             return next('/dashboard')
+        }
+
+        if (to.path.startsWith('/admin/roles') && !canManageRoles.value) {
+            return next('/dashboard')
+        }
+
+        if (to.path.startsWith('/admin/users')) {
+            const action = to.path.includes('/invite')
+                ? 'buat'
+                : to.path.includes('/edit')
+                    ? 'ubah'
+                    : 'lihat'
+            if (!hasPermission('user', action)) {
+                return next('/dashboard')
+            }
+        } else if (to.path.startsWith('/admin/preferences')) {
+            if (!hasPermission('preferensi', 'lihat')) {
+                return next('/dashboard')
+            }
+        } else if (to.path.startsWith('/admin/parents') || to.path.startsWith('/admin/dashboards')) {
+            const action = to.path.includes('/create')
+                ? 'buat'
+                : to.path.includes('/edit')
+                    ? 'ubah'
+                    : 'lihat'
+            if (!hasPermission('dashboard', action)) {
+                return next('/dashboard')
+            }
+        } else if (to.path.startsWith('/admin/superset')) {
+            const action = to.path.includes('/create')
+                ? 'buat'
+                : to.path.includes('/edit')
+                    ? 'ubah'
+                    : 'lihat'
+            if (!hasPermission('superset', action)) {
+                return next('/dashboard')
+            }
+        } else if (to.path.startsWith('/admin/logs')) {
+            if (!hasPermission('log', 'lihat')) {
+                return next('/dashboard')
+            }
         }
     }
 
-    // 5. Superadmin has full access to everything
     next()
 })
 

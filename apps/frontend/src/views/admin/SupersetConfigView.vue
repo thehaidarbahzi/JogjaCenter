@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Database,
@@ -13,8 +13,10 @@ import {
 import { supersetService } from '@/services/supersetService'
 import { dashboardContentService } from '@/services/dashboardContentService'
 import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
+import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
+const { hasPermission } = useAuth()
 
 export interface SupersetConnectionItem {
   id: number
@@ -31,10 +33,12 @@ const searchQuery = ref('')
 const isLoading = ref(false)
 const linkedDashboardCount = ref(0)
 
-// Delete confirmation modal state
+// Delete confirmation modal & feedback state
 const isDeleteModalOpen = ref(false)
 const itemToDeleteId = ref<number | null>(null)
 const isDeleting = ref(false)
+const actionFeedback = ref('')
+const actionStatus = ref<'success' | 'error'>('error')
 
 onMounted(async () => {
   await loadConnections()
@@ -62,22 +66,45 @@ async function loadConnections() {
       connections.value = []
     }
 
-    linkedDashboardCount.value = dashboards ? dashboards.length : 0
-  } catch (err) {
+    linkedDashboardCount.value = dashboards
+      ? dashboards.filter((d) => Boolean(d.superset_id && d.superset_id.trim())).length
+      : 0
+  } catch (err: any) {
     console.warn('Gagal memuat koneksi Superset:', err)
+    actionStatus.value = 'error'
+    actionFeedback.value = err?.response?.data?.message || 'Gagal memuat data koneksi Superset.'
   } finally {
     isLoading.value = false
   }
 }
 
+const currentPage = ref(1)
+const perPage = 10
+
 const totalKoneksi = computed(() => connections.value.length)
-const terkoneksiDenganDashboard = computed(() => Math.min(linkedDashboardCount.value, totalKoneksi.value > 0 ? totalKoneksi.value : 0))
+const terkoneksiDenganDashboard = computed(() => linkedDashboardCount.value)
 
 const filteredConnections = computed(() => {
   return connections.value.filter((item) => {
     const q = searchQuery.value.trim().toLowerCase()
     return !q || item.hostServer.toLowerCase().includes(q) || item.username.toLowerCase().includes(q)
   })
+})
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredConnections.value.length / perPage)))
+const paginatedConnections = computed(() => {
+  const start = (currentPage.value - 1) * perPage
+  return filteredConnections.value.slice(start, start + perPage)
+})
+
+watch(searchQuery, () => {
+  currentPage.value = 1
+})
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages
+  }
 })
 
 function handleGoToCreate() {
@@ -96,13 +123,20 @@ function handleDelete(id: number) {
 async function confirmDelete() {
   if (itemToDeleteId.value === null) return
   isDeleting.value = true
+  actionFeedback.value = ''
   const id = itemToDeleteId.value
   try {
     await supersetService.delete(id)
-  } catch (err) {
-    console.warn('Backend delete failed, removing locally:', err)
-  } finally {
     connections.value = connections.value.filter((c) => c.id !== id)
+    actionStatus.value = 'success'
+    actionFeedback.value = 'Koneksi Superset berhasil dihapus.'
+    setTimeout(() => { actionFeedback.value = '' }, 3500)
+  } catch (err: any) {
+    console.warn('Backend delete failed:', err)
+    actionStatus.value = 'error'
+    actionFeedback.value = err?.response?.data?.message || 'Gagal menghapus koneksi Superset di server.'
+    setTimeout(() => { actionFeedback.value = '' }, 4500)
+  } finally {
     isDeleting.value = false
     isDeleteModalOpen.value = false
     itemToDeleteId.value = null
@@ -124,11 +158,32 @@ async function confirmDelete() {
       </div>
 
       <button
+        v-if="hasPermission('superset', 'buat')"
         type="button"
         @click="handleGoToCreate"
         class="w-[176px] h-[48px] rounded-[8px] bg-[#2952cc] hover:bg-[#1d449e] active:bg-[#183884] font-medium text-[14px] text-white flex items-center justify-center transition cursor-pointer shrink-0 shadow-xs"
       >
         +&nbsp;&nbsp;Tambah koneksi
+      </button>
+    </div>
+
+    <!-- Action Feedback Banner -->
+    <div
+      v-if="actionFeedback"
+      :class="[
+        'p-3.5 rounded-[8px] text-[13px] font-medium flex items-center justify-between shadow-xs',
+        actionStatus === 'success'
+          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+          : 'bg-rose-50 border border-rose-200 text-rose-800',
+      ]"
+    >
+      <span>{{ actionFeedback }}</span>
+      <button
+        type="button"
+        @click="actionFeedback = ''"
+        class="cursor-pointer font-bold ml-2 text-base leading-none hover:opacity-75"
+      >
+        ×
       </button>
     </div>
 
@@ -194,7 +249,7 @@ async function confirmDelete() {
             </div>
             <div
               v-else
-              v-for="item in filteredConnections"
+              v-for="item in paginatedConnections"
               :key="item.id"
               class="border-b border-[#e2e8f0] h-[64px] px-[16px] gap-[8px] flex items-center hover:bg-slate-50/70 transition"
             >
@@ -218,6 +273,7 @@ async function confirmDelete() {
               </div>
               <div class="w-[168px] shrink-0 flex items-center justify-center gap-[8px]">
                 <button
+                  v-if="hasPermission('superset', 'ubah')"
                   type="button"
                   @click="handleGoToEdit(item.id)"
                   class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-[#2952cc] hover:text-[#2952cc] transition cursor-pointer"
@@ -226,6 +282,7 @@ async function confirmDelete() {
                   <Pencil class="size-[16px]" />
                 </button>
                 <button
+                  v-if="hasPermission('superset', 'hapus')"
                   type="button"
                   @click="handleDelete(item.id)"
                   class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#475569] hover:border-rose-400 hover:text-rose-600 transition cursor-pointer"
@@ -241,18 +298,36 @@ async function confirmDelete() {
 
       <!-- Pagination Footer -->
       <div class="border-t border-[#e2e8f0] p-[16px] flex items-center justify-between text-[12px] text-[#64748b]">
-        <span>Menampilkan 1–{{ filteredConnections.length }} dari {{ totalKoneksi }} koneksi</span>
+        <span>Menampilkan {{ filteredConnections.length ? `${(currentPage - 1) * perPage + 1}–${Math.min(currentPage * perPage, filteredConnections.length)}` : '0' }} dari {{ filteredConnections.length }} koneksi</span>
         <div class="flex items-center gap-[4px]">
-          <button disabled class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] opacity-40 cursor-not-allowed">
+          <button
+            type="button"
+            @click="currentPage > 1 && currentPage--"
+            :disabled="currentPage <= 1"
+            class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
             <ChevronLeft class="size-[16px]" />
           </button>
-          <button class="size-[32px] rounded-[8px] bg-[#2952cc] border border-[#2952cc] text-white flex items-center justify-center text-[12px]">
-            1
+          <button
+            v-for="page in totalPages"
+            :key="page"
+            type="button"
+            @click="currentPage = page"
+            :class="[
+              page === currentPage
+                ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-slate-50',
+              'size-[32px] rounded-[8px] border flex items-center justify-center text-[12px] cursor-pointer transition',
+            ]"
+          >
+            {{ page }}
           </button>
-          <button class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white text-[#475569] flex items-center justify-center text-[12px] hover:bg-slate-50 cursor-pointer">
-            2
-          </button>
-          <button class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 cursor-pointer">
+          <button
+            type="button"
+            @click="currentPage < totalPages && currentPage++"
+            :disabled="currentPage >= totalPages"
+            class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
             <ChevronRight class="size-[16px]" />
           </button>
         </div>

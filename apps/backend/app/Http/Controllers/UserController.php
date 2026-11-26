@@ -16,10 +16,69 @@ use Symfony\Component\HttpFoundation\Response;
 
 class UserController extends Controller
 {
+    private function isActorSuperadmin(Request $request): bool
+    {
+        $actor = $request->user();
+        return (bool) ($actor && $actor->roles()->whereRaw("LOWER(name) = 'superadmin'")->exists());
+    }
+
+    private function resolveRoleInput($roleInput): ?Role
+    {
+        if ($roleInput === null || $roleInput === "") {
+            return null;
+        }
+        if (is_numeric($roleInput)) {
+            return Role::find((int) $roleInput);
+        }
+        return Role::whereRaw("LOWER(name) = ?", [strtolower(trim((string) $roleInput))])->first();
+    }
+
     public function index()
     {
         $users = User::with("roles")->latest()->get();
-        return response()->json($users, Response::HTTP_OK);
+        $activeEmails = $users
+            ->pluck("email")
+            ->map(fn($e) => strtolower(trim((string) $e)))
+            ->all();
+
+        $userItems = $users->map(function ($u) {
+            $data = $u->toArray();
+            $data["is_invitation"] = false;
+            $data["status_invite"] = "Aktif";
+            return $data;
+        });
+
+        $invitations = Invitation::with("role")
+            ->whereNull("accepted_at")
+            ->latest()
+            ->get()
+            ->unique(fn($inv) => strtolower(trim((string) $inv->email)))
+            ->reject(fn($inv) => in_array(strtolower(trim((string) $inv->email)), $activeEmails, true));
+
+        $inviteItems = $invitations->map(function ($inv) {
+            $isExpired = $inv->expire_at && $inv->expire_at->isPast();
+            $roleName = $inv->role?->name ?? "user";
+            return [
+                "id" => null,
+                "invitation_id" => $inv->id,
+                "is_invitation" => true,
+                "fullname" => explode("@", (string) $inv->email)[0],
+                "username" => null,
+                "email" => $inv->email,
+                "roles" => [
+                    ["id" => $inv->role_id, "name" => $roleName],
+                ],
+                "status_invite" => $isExpired ? "Expired" : "Belum Aktif",
+                "expire_at" => $inv->expire_at,
+                "created_at" => $inv->created_at,
+                "updated_at" => $inv->updated_at,
+            ];
+        });
+
+        return response()->json(
+            $userItems->concat($inviteItems)->values(),
+            Response::HTTP_OK,
+        );
     }
 
     public function show(int $id)
@@ -60,6 +119,16 @@ class UserController extends Controller
             );
         }
 
+        $actorIsSuperadmin = $this->isActorSuperadmin($request);
+        $targetIsSuperadmin = $user->roles->contains(fn($r) => strtolower(trim($r->name)) === "superadmin");
+
+        if (!$actorIsSuperadmin && $targetIsSuperadmin) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat mengubah akun Superadmin."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $oldAttributes = [
             "fullname" => $user->fullname,
             "username" => $user->username,
@@ -70,11 +139,20 @@ class UserController extends Controller
         $validated = $request->validate([
             "fullname" => ["nullable", "string", "max:100"],
             "name" => ["nullable", "string", "max:100"],
-            "username" => ["nullable", "string", "min:3", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
-            "email" => ["nullable", "email", "max:255", Rule::unique("users", "email")->ignore($id)->withoutTrashed()],
+            "username" => ["nullable", "string", "min:5", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
+            "email" => ["nullable", "email", "max:255", Rule::unique("users", "email")->ignore($id)],
             "role_id" => ["nullable"],
             "role" => ["nullable"],
         ]);
+
+        $roleInput = $validated["role_id"] ?? ($validated["role"] ?? $request->input("role"));
+        $resolvedRole = $this->resolveRoleInput($roleInput);
+        if ($resolvedRole && strtolower(trim($resolvedRole->name)) === "superadmin" && !$actorIsSuperadmin) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat menetapkan peran Superadmin."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
 
         if (array_key_exists("fullname", $validated) || array_key_exists("name", $validated)) {
             $user->fullname = $validated["fullname"] ?? ($validated["name"] ?? null);
@@ -87,16 +165,8 @@ class UserController extends Controller
         }
         $user->save();
 
-        $roleInput = $validated["role_id"] ?? ($validated["role"] ?? $request->input("role"));
-        if ($roleInput !== null) {
-            if (is_numeric($roleInput)) {
-                $role = Role::find((int) $roleInput);
-            } else {
-                $role = Role::whereRaw("LOWER(name) = ?", [strtolower(trim($roleInput))])->first();
-            }
-            if ($role) {
-                $user->roles()->sync([$role->id]);
-            }
+        if ($resolvedRole) {
+            $user->roles()->sync([$resolvedRole->id]);
         }
 
         try {
@@ -140,6 +210,16 @@ class UserController extends Controller
             );
         }
 
+        $actorIsSuperadmin = $this->isActorSuperadmin($request);
+        $targetIsSuperadmin = $user->roles->contains(fn($r) => strtolower(trim($r->name)) === "superadmin");
+
+        if (!$actorIsSuperadmin && $targetIsSuperadmin) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat menghapus akun Superadmin."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $oldAttributes = [
             "fullname" => $user->fullname,
             "username" => $user->username,
@@ -148,6 +228,7 @@ class UserController extends Controller
         ];
         $name = $user->fullname ?: $user->email;
 
+        $user->tokens()->delete();
         $user->roles()->detach();
         $user->delete();
 
@@ -171,6 +252,40 @@ class UserController extends Controller
         );
     }
 
+    public function destroyInvitation(Request $request, string $id)
+    {
+        $invitation = Invitation::where("id", $id)->whereNull("accepted_at")->first();
+
+        if (!$invitation) {
+            return response()->json(
+                ["message" => "Undangan tidak ditemukan."],
+                Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        $email = $invitation->email;
+        $invitation->delete();
+
+        try {
+            activity("invitations")
+                ->causedBy($request->user())
+                ->event("deleted")
+                ->withProperties([
+                    "ip" => $request->ip(),
+                    "device" => $request->userAgent() ?? "Web Browser",
+                    "email" => $email,
+                ])
+                ->log("Menghapus undangan email: " . $email);
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
+
+        return response()->json(
+            ["message" => "Invitation deleted successfully."],
+            Response::HTTP_OK,
+        );
+    }
+
     public function invite(Request $request)
     {
         $validation = $request->validate([
@@ -186,19 +301,26 @@ class UserController extends Controller
             );
         }
 
-        $roleInput = $validation["role"];
-        if (is_numeric($roleInput)) {
-            $role = Role::find((int) $roleInput);
-        } else {
-            $role = Role::whereRaw("LOWER(name) = ?", [strtolower(trim($roleInput))])->first();
-        }
+        $role = $this->resolveRoleInput($validation["role"]);
 
         if (!$role) {
             $role = Role::whereRaw("LOWER(name) = 'user'")->first() ?? Role::first();
         }
 
+        if ($role && strtolower(trim($role->name)) === "superadmin" && !$this->isActorSuperadmin($request)) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat mengundang peran Superadmin."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $roleId = $role ? $role->id : 1;
-        $inviterId = $validation["inviter"] ?? $request->user()?->id ?? 1;
+        $inviterId = $request->user()?->id ?? $validation["inviter"] ?? 1;
+
+        // Replace previous unaccepted invitations for the same email when resending
+        Invitation::where("email", $validation["email"])
+            ->whereNull("accepted_at")
+            ->delete();
 
         $expire = CarbonImmutable::now()->add(1, "day");
         $id = str()->random(64);
@@ -256,6 +378,7 @@ class UserController extends Controller
 
         $invitation = Invitation::where("id", $token)
             ->where("expire_at", ">", CarbonImmutable::now())
+            ->whereNull("accepted_at")
             ->first();
 
         if (!$invitation) {
@@ -298,6 +421,15 @@ class UserController extends Controller
             );
         }
 
+        $user = User::withTrashed()->where("email", $invitation->email)->first();
+
+        if ($user && !$user->trashed()) {
+            return response()->json(
+                ["message" => "User already exists."],
+                Response::HTTP_CONFLICT,
+            );
+        }
+
         $hasConfirmation = $request->has("password_confirmation");
         $validation = $request->validate([
             "password" => [
@@ -313,6 +445,7 @@ class UserController extends Controller
                 "string",
                 "min:5",
                 "max:30",
+                Rule::unique("users", "username")->ignore($user?->id),
             ],
         ]);
 
@@ -323,12 +456,18 @@ class UserController extends Controller
         $username = $request->input("username")
             ?: explode("@", $invitation->email)[0];
 
-        $user = User::withTrashed()->where("email", $invitation->email)->first();
+        $duplicateUsername = User::withTrashed()
+            ->where("username", $username)
+            ->when($user, fn($q) => $q->where("id", "!=", $user->id))
+            ->exists();
 
-        if ($user && !$user->trashed()) {
+        if ($duplicateUsername) {
             return response()->json(
-                ["message" => "User already exists."],
-                Response::HTTP_CONFLICT,
+                [
+                    "message" => "Username sudah digunakan.",
+                    "errors" => ["username" => ["Username sudah digunakan."]],
+                ],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
             );
         }
 

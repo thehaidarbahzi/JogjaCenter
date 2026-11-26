@@ -79,7 +79,7 @@ async function handleSave() {
       <!-- Nama -->
       <div class="flex flex-col gap-[6px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-          Nama <span class="text-rose-500">*</span>
+          Nama
         </label>
         <input
           v-model="form.name"
@@ -108,10 +108,10 @@ async function handleSave() {
         </p>
       </div>
 
-      <!-- Publikasi (Dropdown Select as per Figma 46:28879) -->
+      <!-- Publikasi (Dropdown Select as per Figma 353:53590) -->
       <div class="flex flex-col gap-[6px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-          Publikasi <span class="text-rose-500">*</span>
+          Publikasi
         </label>
         <div class="relative w-full">
           <select
@@ -129,21 +129,21 @@ async function handleSave() {
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center justify-end gap-[12px] pt-[20px] border-t border-[#e2e8f0] w-full">
+      <div class="flex items-center justify-end gap-[12px] pt-[4px] w-full">
         <button
           type="button"
           @click="handleBack"
-          class="h-[44px] px-[20px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] transition cursor-pointer shadow-xs"
+          class="h-[48px] w-full sm:w-[136px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] transition cursor-pointer shadow-xs flex items-center justify-center"
         >
           Batal
         </button>
         <button
           type="submit"
           :disabled="isLoading"
-          class="h-[44px] px-[24px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-[8px] font-medium text-[14px] leading-[20px] shadow-xs transition cursor-pointer"
+          class="h-[48px] w-full sm:w-[184px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-[8px] font-medium text-[14px] leading-[20px] shadow-xs transition cursor-pointer flex items-center justify-center"
         >
           <span v-if="isLoading">Menyimpan...</span>
-          <span v-else>Simpan Kategori</span>
+          <span v-else>Tambah Kategori</span>
         </button>
       </div>
     </form>

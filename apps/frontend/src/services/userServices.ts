@@ -1,103 +1,57 @@
 import apiClient from './api'
 import type { AdminUserItem, InviteUserPayload, EditUserPayload } from '@/types/user'
 
-const defaultMockUsers: AdminUserItem[] = [
-    {
-        id: 1,
-        initials: 'AP',
-        name: 'Ayu Prameswari',
-        username: 'ayu.prameswari',
-        email: 'ayu.prameswari@jogjakota.go.id',
-        role: 'Superadmin',
-        unitKerja: 'Dinas Kominfo',
-        status: 'Aktif',
-        joinedDate: '12 Sep 2026',
-    },
-    {
-        id: 2,
-        initials: 'BS',
-        name: 'Bima Saputra',
-        username: 'bima.saputra',
-        email: 'bima.saputra@jogjakota.go.id',
-        role: 'Admin',
-        unitKerja: 'Bappeda',
-        status: 'Aktif',
-        joinedDate: '08 Sep 2026',
-    },
-    {
-        id: 3,
-        initials: 'CN',
-        name: 'Citra Ningrum',
-        username: 'citra.ningrum',
-        email: 'citra.ningrum@jogjakota.go.id',
-        role: 'User',
-        unitKerja: 'Dinas Kesehatan',
-        status: 'Menunggu',
-        joinedDate: '03 Sep 2026',
-    },
-    {
-        id: 4,
-        initials: 'DP',
-        name: 'Dimas Prabowo',
-        username: 'dimas.prabowo',
-        email: 'dimas.prabowo@jogjakota.go.id',
-        role: 'Admin',
-        unitKerja: 'Dinas Pariwisata',
-        status: 'Aktif',
-        joinedDate: '28 Agu 2026',
-    },
-    {
-        id: 5,
-        initials: 'EL',
-        name: 'Eka Lestari',
-        username: 'eka.lestari',
-        email: 'eka.lestari@jogjakota.go.id',
-        role: 'User',
-        unitKerja: 'Sekretariat Daerah',
-        status: 'Nonaktif',
-        joinedDate: '19 Agu 2026',
-    },
-]
-
 export const userService = {
     async getUsers(): Promise<AdminUserItem[]> {
-        try {
-            const response = await apiClient.get<any[]>('/app/user')
-            if (response.data && Array.isArray(response.data)) {
-                return response.data.map((u) => {
-                    const roleName = u.roles && u.roles.length > 0 ? u.roles[0].name : 'User'
-                    const capitalizedRole = roleName.charAt(0).toUpperCase() + roleName.slice(1)
-                    const displayName = u.fullname || u.email.split('@')[0]
-                    const initials = displayName
-                        .split(' ')
-                        .map((part: string) => part[0])
-                        .join('')
-                        .slice(0, 2)
-                        .toUpperCase()
-
-                    return {
-                        id: u.id,
-                        initials: initials || 'U',
-                        name: displayName,
-                        username: u.username || '',
-                        email: u.email,
-                        role: capitalizedRole,
-                        unitKerja: 'Pemerintah Kota Yogyakarta',
-                        status: 'Aktif',
-                        joinedDate: u.created_at
-                            ? new Date(u.created_at).toLocaleDateString('id-ID', {
-                                  day: '2-digit',
-                                  month: 'short',
-                                  year: 'numeric',
-                              })
-                            : 'Baru saja',
-                    }
-                })
-            }
-        } catch (err) {
-            console.warn('Backend user list unavailable, using default fallback:', err)
+        const response = await apiClient.get<any[]>('/app/user')
+        if (!Array.isArray(response.data)) {
+            return []
         }
-        return defaultMockUsers
+
+        return response.data.map((u) => {
+            const roleNames: string[] = Array.isArray(u.roles) && u.roles.length > 0
+                ? u.roles.map((r: any) => (typeof r === 'string' ? r : r.name)).filter(Boolean)
+                : ['User']
+            const primaryRole = roleNames[0] || 'User'
+            const capitalizedRole = primaryRole.charAt(0).toUpperCase() + primaryRole.slice(1)
+            const displayName = u.fullname || (u.email ? u.email.split('@')[0] : 'User')
+            const initials = displayName
+                .split(' ')
+                .filter(Boolean)
+                .map((part: string) => part[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase()
+
+            const statusInvite: 'Aktif' | 'Belum Aktif' | 'Expired' =
+                u.status_invite === 'Expired'
+                    ? 'Expired'
+                    : u.status_invite === 'Belum Aktif'
+                      ? 'Belum Aktif'
+                      : 'Aktif'
+
+            return {
+                id: u.id ?? null,
+                invitationId: u.invitation_id,
+                isInvitation: Boolean(u.is_invitation),
+                initials: initials || 'U',
+                name: displayName,
+                username: u.username || '',
+                email: u.email,
+                role: capitalizedRole,
+                roles: roleNames,
+                unitKerja: 'Pemerintah Kota Yogyakarta',
+                status: statusInvite === 'Aktif' ? 'Aktif' : 'Menunggu',
+                statusInvite,
+                joinedDate: u.created_at
+                    ? new Date(u.created_at).toLocaleDateString('id-ID', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                      })
+                    : 'Baru saja',
+            }
+        })
     },
 
     async getUserById(id: number | string): Promise<any> {
@@ -164,6 +118,11 @@ export const userService = {
 
     async deleteUser(id: number | string): Promise<{ message: string }> {
         const response = await apiClient.delete<{ message: string }>(`/app/user/${id}`)
+        return response.data
+    },
+
+    async deleteInvitation(invitationId: string): Promise<{ message: string }> {
+        const response = await apiClient.delete<{ message: string }>(`/app/user/invitation/${invitationId}`)
         return response.data
     },
 }

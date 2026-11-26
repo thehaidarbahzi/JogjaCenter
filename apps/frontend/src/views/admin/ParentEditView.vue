@@ -66,12 +66,12 @@ async function handleSave() {
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Header & Breadcrumbs (Kelola Kategori / Edit) -->
+    <!-- Header & Breadcrumbs (Kelola Kategori / <Nama>) -->
     <div class="flex flex-col gap-[4px] items-start w-full">
       <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
         <router-link to="/admin/parents" class="text-[#2952cc] hover:underline">Kelola Kategori</router-link>
-        <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b]">Edit</span>
+        <span class="text-[#2952cc]">/</span>
+        <span class="text-[#2952cc]">{{ form.name || 'Edit' }}</span>
       </nav>
       <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
         Edit Kategori
@@ -97,7 +97,7 @@ async function handleSave() {
       <!-- Nama -->
       <div class="flex flex-col gap-[6px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-          Nama <span class="text-rose-500">*</span>
+          Nama
         </label>
         <input
           v-model="form.name"
@@ -129,7 +129,7 @@ async function handleSave() {
       <!-- Publikasi (Dropdown Select) -->
       <div class="flex flex-col gap-[6px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-          Publikasi <span class="text-rose-500">*</span>
+          Publikasi
         </label>
         <div class="relative w-full">
           <select
@@ -147,18 +147,18 @@ async function handleSave() {
       </div>
 
       <!-- Action Buttons -->
-      <div class="flex items-center justify-end gap-[12px] pt-[20px] border-t border-[#e2e8f0] w-full">
+      <div class="flex items-center justify-end gap-[12px] pt-[4px] w-full">
         <button
           type="button"
           @click="handleBack"
-          class="h-[44px] px-[20px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] transition cursor-pointer shadow-xs"
+          class="h-[48px] w-full sm:w-[136px] rounded-[8px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white font-medium text-[14px] leading-[20px] transition cursor-pointer shadow-xs flex items-center justify-center"
         >
           Batal
         </button>
         <button
           type="submit"
           :disabled="isLoading"
-          class="h-[44px] px-[24px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-[8px] font-medium text-[14px] leading-[20px] shadow-xs transition cursor-pointer"
+          class="h-[48px] w-full sm:w-[184px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 disabled:opacity-50 text-white rounded-[8px] font-medium text-[14px] leading-[20px] shadow-xs transition cursor-pointer flex items-center justify-center"
         >
           <span v-if="isLoading">Menyimpan...</span>
           <span v-else>Simpan Perubahan</span>

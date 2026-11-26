@@ -5,6 +5,7 @@ import { embedDashboard } from '@superset-ui/embedded-sdk'
 import { useAuth } from '@/composables/useAuth'
 import { dashboardContentService } from '@/services/dashboardContentService'
 import { supersetService } from '@/services/supersetService'
+import errorCircleIcon from '@/assets/error-circle.svg'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,6 +17,7 @@ const dashboardIdParam = computed(
 )
 
 const dynamicDashboard = ref<{
+  id?: number
   name?: string
   description?: string
   visibility?: string
@@ -74,14 +76,10 @@ const embeddedDashboardId = computed(() => {
   if (raw) {
     const match = raw.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
     if (match) {
-      if (match[0].toLowerCase().startsWith('c0a80101')) {
-        return 'c8b5a066-f7ae-4b75-b06d-eee47f892804'
-      }
       return match[0]
     }
   }
-  // Fallback to active Preset dashboard for seamless preview
-  return 'c8b5a066-f7ae-4b75-b06d-eee47f892804'
+  return ''
 })
 
 const supersetDomain = computed(() => {
@@ -121,10 +119,12 @@ async function mountEmbeddedSuperset() {
   embedError.value = null
 
   try {
-    const guestInfo = await supersetService.fetchGuestToken(embeddedDashboardId.value).catch((err) => {
-      console.warn('Backend fetchGuestToken error:', err)
-      return null
-    })
+    const guestInfo = await supersetService
+      .fetchGuestToken(embeddedDashboardId.value, dynamicDashboard.value?.id)
+      .catch((err) => {
+        console.warn('Backend fetchGuestToken error:', err)
+        return null
+      })
     const activeDomain = guestInfo?.superset_domain || supersetDomain.value
     let initialToken = guestInfo?.token || null
 
@@ -142,7 +142,7 @@ async function mountEmbeddedSuperset() {
           initialToken = null
           return t
         }
-        const res = await supersetService.fetchGuestToken(embeddedDashboardId.value!)
+        const res = await supersetService.fetchGuestToken(embeddedDashboardId.value!, dynamicDashboard.value?.id)
         return res.token
       },
       dashboardUiConfig: {
@@ -167,12 +167,15 @@ async function loadDynamicContent() {
   const id = dashboardIdParam.value
   if (!id) return
 
+  let accessDenied = false
+
   try {
     const isNum = !isNaN(Number(id))
     if (isNum) {
       const item = await dashboardContentService.getById(id)
       if (item) {
         dynamicDashboard.value = {
+          id: item.id,
           name: item.name,
           description: item.description,
           visibility: item.visibility,
@@ -189,6 +192,7 @@ async function loadDynamicContent() {
       )
       if (matched) {
         dynamicDashboard.value = {
+          id: matched.id,
           name: matched.name,
           description: matched.description,
           visibility: matched.visibility,
@@ -196,8 +200,27 @@ async function loadDynamicContent() {
         }
       }
     }
-  } catch {
-    // Rely on fallback slug
+  } catch (err: any) {
+    const status = err?.response?.status
+    if (status === 401) {
+      accessDenied = true
+      router.replace({
+        path: '/login',
+        query: { redirect: route.fullPath },
+      })
+      return
+    }
+    if (status === 403) {
+      accessDenied = true
+      router.replace('/dashboard')
+      return
+    }
+  }
+
+  if (accessDenied) return
+  if (!isPublic.value && !isAuthenticated.value) {
+    enforceAuthForPrivate()
+    return
   }
 
   if (embeddedDashboardId.value) {
@@ -222,12 +245,6 @@ watch(
   { immediate: true }
 )
 
-watch(embeddedDashboardId, async (newVal) => {
-  if (newVal) {
-    await mountEmbeddedSuperset()
-  }
-})
-
 watch(
   () => route.fullPath,
   async () => {
@@ -242,37 +259,39 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="space-y-[24px] max-w-[1200px] mx-auto selection:bg-blue-100 font-sans">
-    <!-- Breadcrumb matching Figma Node 1:5794 -->
-    <div>
-      <nav class="text-[12px] text-[#2952cc] font-normal mb-1 flex items-center gap-[6px]">
-        <router-link to="/dashboard" class="hover:underline">Dashboard</router-link>
+  <div class="flex flex-col gap-[12px] max-w-[1200px] mx-auto selection:bg-blue-100 font-sans">
+    <!-- Breadcrumb & Detail Heading (Figma 353:51630 - 353:51645) -->
+    <div class="flex flex-col gap-[12px]">
+      <nav class="text-[14px] leading-[20px] font-medium flex items-center gap-[8px] flex-wrap">
+        <router-link to="/dashboard" class="text-[#64748b] hover:underline">Dashboard</router-link>
         <span class="text-[#64748b]">/</span>
-        <router-link :to="`/dashboard/${topicParam}`" class="hover:underline capitalize">
+        <router-link :to="`/dashboard/${topicParam}`" class="text-[#64748b] hover:underline capitalize">
           {{ formatSlug(topicParam) || 'Topik' }}
         </router-link>
         <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b]">{{ dashboardTitle }}</span>
+        <span class="text-[#0775c5]">{{ dashboardTitle }}</span>
       </nav>
-      <div class="flex items-center gap-3">
-        <h1 class="text-[28px] font-semibold text-[#0f172a] leading-[36px]">
-          {{ dashboardTitle }}
-        </h1>
-        <span
-          class="px-2.5 py-0.5 text-[12px] font-medium rounded-full"
-          :class="isPublic ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-100 text-slate-700 border border-slate-200'"
-        >
-          {{ isPublic ? 'Publik' : 'Privat' }}
-        </span>
+      <div class="flex flex-col gap-[8px]">
+        <div class="flex items-center gap-[8px] flex-wrap">
+          <h1 class="text-[28px] font-semibold text-[#0f172a] leading-[36px]">
+            {{ dashboardTitle }}
+          </h1>
+          <span
+            class="inline-flex items-center px-[8px] py-[4px] text-[12px] font-normal leading-[18px] rounded-full"
+            :class="isPublic ? 'bg-[#d6e9fd] text-[#0775c5]' : 'bg-[#f1f5f9] text-[#475569]'"
+          >
+            {{ isPublic ? 'Publik' : 'Privat' }}
+          </span>
+        </div>
+        <p class="text-[14px] text-[#64748b] leading-[22px]">
+          {{ description }}
+        </p>
       </div>
-      <p class="text-[14px] text-[#64748b] leading-[22px] mt-1">
-        {{ description }}
-      </p>
     </div>
 
-    <!-- Main Chart / Dashboard Container (1200x600 as per Figma 1:5805) -->
+    <!-- Main Chart / Dashboard Container (Figma 353:51646: 750px min-height, 12px radius) -->
     <div
-      class="bg-white rounded-[12px] border border-[#e2e8f0] shadow-[0px_4px_16px_0px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col min-h-[640px] relative"
+      class="bg-white rounded-[12px] border border-[#e2e8f0] overflow-hidden flex flex-col min-h-[750px] relative"
     >
       <!-- Visual Feedback Loading State -->
       <div
@@ -283,28 +302,30 @@ onMounted(async () => {
         <p class="text-[14px] font-medium text-[#0f172a]">Memuat visualisasi Superset / Preset...</p>
       </div>
 
-      <!-- Error State -->
+      <!-- Superset Error State (Figma 353:51646 - 353:51654) -->
       <div
         v-if="embedError"
-        class="p-6 m-4 bg-rose-50 border border-rose-200 rounded-[8px] text-[13px] text-rose-700 flex flex-col gap-2"
+        class="flex-1 flex flex-col items-center justify-center gap-[16px] p-8 text-center"
       >
-        <p class="font-semibold text-[14px]">Gagal Menampilkan Dashboard</p>
-        <p>{{ embedError }}</p>
-        <div class="text-rose-800 text-[12px] space-y-1">
-          <p>Jika menggunakan Preset.io, pastikan:</p>
-          <ul class="list-disc list-inside space-y-0.5 text-[12px]">
-            <li>Preset Dashboard Settings: <strong>Enable guest embedding</strong> diaktifkan.</li>
-            <li>Preset Dashboard Settings: <strong>Allowed domains</strong> menyertakan <code>http://localhost:5173</code>.</li>
-            <li>Dashboard ID yang digunakan terdaftar di workspace Preset.</li>
-          </ul>
+        <div class="size-[72px] rounded-full bg-[#ffdfdb] flex items-center justify-center shrink-0">
+          <img :src="errorCircleIcon" alt="" width="32" height="32" class="shrink-0" />
+        </div>
+        <div class="flex flex-col items-center gap-[8px]">
+          <h2 class="text-[16px] font-semibold leading-[24px] text-[#0f172a]">
+            Dashboard tidak dapat dimuat
+          </h2>
+          <p class="text-[14px] font-normal leading-[22px] text-[#64748b] max-w-[545px]">
+            Maaf, dashboard sedang tidak dapat ditampilkan. Silakan coba beberapa saat lagi.
+          </p>
         </div>
       </div>
 
       <!-- Embedded Superset / Preset Mount Point -->
       <div
         v-if="embeddedDashboardId"
+        v-show="!embedError"
         ref="supersetContainerRef"
-        class="w-full flex-1 min-h-[640px] flex flex-col [&>iframe]:w-full [&>iframe]:flex-1 [&>iframe]:min-h-[640px] [&>iframe]:border-0"
+        class="w-full flex-1 min-h-[750px] flex flex-col [&>iframe]:w-full [&>iframe]:flex-1 [&>iframe]:min-h-[750px] [&>iframe]:border-0"
       ></div>
 
       <!-- Standard Fallback iframe if plain URL without UUID embed is provided -->
@@ -312,7 +333,7 @@ onMounted(async () => {
         v-else-if="standardIframeUrl"
         :src="standardIframeUrl"
         title="Superset Visualisasi"
-        class="w-full flex-1 min-h-[640px] border-0"
+        class="w-full flex-1 min-h-[750px] border-0"
         allowfullscreen
       ></iframe>
 
@@ -330,7 +351,7 @@ onMounted(async () => {
           <h3 class="font-semibold text-[16px] text-[#0f172a]">Visualisasi Belum Dihubungkan</h3>
           <p class="text-[13px] text-[#64748b]">
             ID visualisasi Superset atau Preset belum disematkan pada data konten menu ini. Anda dapat mengaturnya melalui menu
-            <router-link to="/admin/kelola-dashboard" class="text-[#2952cc] underline">Kelola Dashboard</router-link>.
+            <router-link to="/admin/dashboards" class="text-[#2952cc] underline">Kelola Dashboard</router-link>.
           </p>
         </div>
       </div>

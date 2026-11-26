@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Middleware\RequireRole;
+use App\Models\MenuContent;
 use App\Models\Superset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 class SupersetController extends Controller
@@ -19,14 +22,38 @@ class SupersetController extends Controller
         ]);
 
         $host = trim($validation["host"]);
+        if (!preg_match('#^https?://#i', $host)) {
+            $host = "https://{$host}";
+        }
+        $normalizedHost = rtrim($host, "/");
+
+        if (!filter_var($normalizedHost, FILTER_VALIDATE_URL)) {
+            return response()->json([
+                "message" => "Format URL host Superset tidak valid.",
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $id = $validation["id"] ?? null;
         $superset = $id ? Superset::find($id) : null;
 
         $username = !empty($validation["username"]) ? $validation["username"] : ($superset?->username ?? "");
         $password = !empty($validation["password"]) ? $validation["password"] : ($superset?->password ?? "");
 
-        // 1. Preset.io verification
-        if (str_contains(strtolower($host), 'preset.io')) {
+        // 1. Preset.io verification (verify both target host reachability & Preset API auth)
+        if (str_contains(strtolower($normalizedHost), 'preset.io')) {
+            try {
+                $hostPing = Http::timeout(8)->get($normalizedHost);
+                if ($hostPing->status() === 404 || $hostPing->serverError()) {
+                    return response()->json([
+                        "message" => "Gagal terhubung ke host Preset.io: Workspace tidak ditemukan atau server bermasalah (HTTP {$hostPing->status()}).",
+                    ], Response::HTTP_BAD_REQUEST);
+                }
+            } catch (\Illuminate\Http\Client\ConnectionException $e) {
+                return response()->json([
+                    "message" => "Gagal terhubung ke host Preset.io: Host tidak dapat dijangkau atau koneksi timed out.",
+                ], Response::HTTP_BAD_REQUEST);
+            }
+
             $apiToken = config("services.preset.api_token");
             $apiSecret = config("services.preset.api_secret");
 
@@ -78,10 +105,6 @@ class SupersetController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        if (!preg_match('#^https?://#i', $host)) {
-            $host = "https://{$host}";
-        }
-        $normalizedHost = rtrim($host, "/");
         $loginUrl = "{$normalizedHost}/api/v1/security/login";
 
         try {
@@ -130,8 +153,12 @@ class SupersetController extends Controller
 
     public function add(Request $request)
     {
+        if ($request->has("host")) {
+            $request->merge(["host" => trim((string) $request->input("host"))]);
+        }
+
         $validation = $request->validate([
-            "host" => ["required", "string", "max:255"],
+            "host" => ["required", "string", "max:255", Rule::unique("supersets", "host")],
             "username" => ["required", "string", "max:255"],
             "password" => ["required", "string", "max:255"],
         ]);
@@ -142,17 +169,23 @@ class SupersetController extends Controller
             "password" => $validation["password"],
         ]);
 
-        activity('superset')
-            ->causedBy($request->user())
-            ->withProperties([
-                'attributes' => [
-                    'host' => $superset->host,
-                    'username' => $superset->username,
-                ],
-                'ip' => $request->ip(),
-                'device' => $request->userAgent() ?: 'Unknown Device',
-            ])
-            ->log("Menambahkan koneksi Superset: {$superset->host}");
+        try {
+            activity('superset')
+                ->causedBy($request->user())
+                ->performedOn($superset)
+                ->event('created')
+                ->withProperties([
+                    'attributes' => [
+                        'host' => $superset->host,
+                        'username' => $superset->username,
+                    ],
+                    'ip' => $request->ip(),
+                    'device' => $request->userAgent() ?: 'Unknown Device',
+                ])
+                ->log("Menambahkan koneksi Superset: {$superset->host}");
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json(
             [
@@ -165,9 +198,18 @@ class SupersetController extends Controller
 
     public function update(Request $request)
     {
+        if ($request->has("host")) {
+            $request->merge(["host" => trim((string) $request->input("host"))]);
+        }
+
         $validation = $request->validate([
             "id" => ["required"],
-            "host" => ["required_without:username,password", "string", "max:255"],
+            "host" => [
+                "required_without:username,password",
+                "string",
+                "max:255",
+                Rule::unique("supersets", "host")->ignore((int) $request->input("id")),
+            ],
             "username" => ["required_without:host,password", "string", "max:255"],
             "password" => ["nullable", "string", "max:255"],
         ]);
@@ -197,18 +239,24 @@ class SupersetController extends Controller
 
         $superset->update($updateData);
 
-        activity('superset')
-            ->causedBy($request->user())
-            ->withProperties([
-                'old' => $oldAttributes,
-                'attributes' => [
-                    'host' => $superset->host,
-                    'username' => $superset->username,
-                ],
-                'ip' => $request->ip(),
-                'device' => $request->userAgent() ?: 'Unknown Device',
-            ])
-            ->log("Memperbarui koneksi Superset: {$superset->host}");
+        try {
+            activity('superset')
+                ->causedBy($request->user())
+                ->performedOn($superset)
+                ->event('updated')
+                ->withProperties([
+                    'old' => $oldAttributes,
+                    'attributes' => [
+                        'host' => $superset->host,
+                        'username' => $superset->username,
+                    ],
+                    'ip' => $request->ip(),
+                    'device' => $request->userAgent() ?: 'Unknown Device',
+                ])
+                ->log("Memperbarui koneksi Superset: {$superset->host}");
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json([
             "message" => "Superset updated successfully.",
@@ -234,17 +282,22 @@ class SupersetController extends Controller
         $hostName = $superset->host;
         $superset->delete();
 
-        activity('superset')
-            ->causedBy($request->user())
-            ->withProperties([
-                'old' => [
-                    'host' => $hostName,
-                    'username' => $superset->username,
-                ],
-                'ip' => $request->ip(),
-                'device' => $request->userAgent() ?: 'Unknown Device',
-            ])
-            ->log("Menghapus koneksi Superset: {$hostName}");
+        try {
+            activity('superset')
+                ->causedBy($request->user())
+                ->event('deleted')
+                ->withProperties([
+                    'old' => [
+                        'host' => $hostName,
+                        'username' => $superset->username,
+                    ],
+                    'ip' => $request->ip(),
+                    'device' => $request->userAgent() ?: 'Unknown Device',
+                ])
+                ->log("Menghapus koneksi Superset: {$hostName}");
+        } catch (\Throwable $e) {
+            // activity logging fallback
+        }
 
         return response()->json([
             "message" => "Superset deleted successfully.",
@@ -253,10 +306,72 @@ class SupersetController extends Controller
 
     public function guestToken(Request $request)
     {
-        $dashboardId = (string) $request->input("dashboard_id", "c8b5a066-f7ae-4b75-b06d-eee47f892804");
-        if (str_starts_with(strtolower($dashboardId), 'c0a80101')) {
-            $dashboardId = "c8b5a066-f7ae-4b75-b06d-eee47f892804";
+        $user = $request->user("sanctum") ?? $request->user();
+        $canViewDrafts = RequireRole::canViewDraftCatalog($user);
+
+        $rawDashboardId = trim((string) $request->input("dashboard_id", ""));
+        $menuContentId = $request->input("menu_content_id");
+
+        $content = null;
+        if ($menuContentId !== null && $menuContentId !== "") {
+            $content = MenuContent::with("menu")->find((int) $menuContentId);
+        } elseif ($rawDashboardId !== "") {
+            $content = MenuContent::with("menu")
+                ->where("superset_id", $rawDashboardId)
+                ->orWhere("superset_id", "like", "%" . $rawDashboardId . "%")
+                ->first();
         }
+
+        if ($content) {
+            $isOff = $content->visibility === "off" || $content->menu?->visibility === "off";
+            $isPrivate = $content->visibility === "private" || $content->menu?->visibility === "private";
+
+            if ($isOff && !$canViewDrafts) {
+                return response()->json(
+                    ["message" => "Forbidden: Dashboard tidak tersedia."],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+
+            if ($isPrivate && !$user) {
+                return response()->json(
+                    ["message" => "Unauthorized: Autentikasi diperlukan untuk mengakses dashboard privat."],
+                    Response::HTTP_UNAUTHORIZED,
+                );
+            }
+
+            $storedSid = (string) ($content->superset_id ?? "");
+            if ($storedSid !== "") {
+                if (preg_match('/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i', $storedSid, $matches)) {
+                    $rawDashboardId = $matches[0];
+                } else {
+                    $rawDashboardId = $storedSid;
+                }
+            }
+        } else {
+            if (!$user) {
+                return response()->json(
+                    ["message" => "Unauthorized: Autentikasi diperlukan."],
+                    Response::HTTP_UNAUTHORIZED,
+                );
+            }
+
+            if (!$canViewDrafts) {
+                return response()->json(
+                    ["message" => "Forbidden: Dashboard tidak ditemukan atau akses ditolak."],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+        }
+
+        if ($rawDashboardId === "") {
+            return response()->json(
+                ["message" => "ID dashboard Superset wajib disertakan."],
+                Response::HTTP_UNPROCESSABLE_ENTITY,
+            );
+        }
+
+        $dashboardId = $rawDashboardId;
 
         // 1. Preset.io Integration (if configured or requested for a UUID dashboard)
         $apiToken = config("services.preset.api_token");
@@ -424,7 +539,7 @@ class SupersetController extends Controller
 
         $loginUrl = rtrim($host, "/") . "/api/v1/security/login";
 
-        $loginResponse = Http::post($loginUrl, [
+        $loginResponse = Http::timeout(10)->post($loginUrl, [
             "username" => $superset->username,
             "password" => $superset->password,
             "provider" => "db",
@@ -439,7 +554,7 @@ class SupersetController extends Controller
 
         $tokenUrl = rtrim($host, "/") . "/api/v1/security/guest_token/";
 
-        $guestTokenResponse = Http::withToken($accessToken)->post($tokenUrl, [
+        $guestTokenResponse = Http::timeout(10)->withToken($accessToken)->post($tokenUrl, [
             "user" => [
                 "username" => "guest_user",
                 "first_name" => "Guest",

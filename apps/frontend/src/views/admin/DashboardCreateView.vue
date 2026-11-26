@@ -21,6 +21,7 @@ const form = ref({
 
 const categories = ref<MenuItem[]>([])
 const supersetList = ref<SupersetItem[]>([])
+const selectedSupersetHost = ref('')
 
 const visibilityMap: Record<'Public' | 'Private' | 'Draft', VisibilityType> = {
   Public: 'public',
@@ -40,20 +41,30 @@ onMounted(async () => {
     }
 
     supersetList.value = supersets
-    // Default placeholder or preset embed ID
-    form.value.supersetId = 'c8b5a066-f7ae-4b75-b06d-eee47f892804'
   } catch (err) {
     console.warn('Gagal memuat referensi kategori/superset:', err)
   }
 })
 
 async function handleSave() {
-  if (!form.value.dashboard.trim() || !form.value.kategoriId) return
-
-  isSubmitting.value = true
   errorMessage.value = ''
 
-  const sid = form.value.supersetId.trim() || 'c8b5a066-f7ae-4b75-b06d-eee47f892804'
+  if (!form.value.dashboard.trim() || !form.value.kategoriId) {
+    errorMessage.value = 'Judul dashboard dan kategori wajib diisi.'
+    return
+  }
+
+  const sid = form.value.supersetId.trim()
+  if (!sid) {
+    errorMessage.value = 'ID dashboard Superset wajib diisi.'
+    return
+  }
+  if (sid.length > 36) {
+    errorMessage.value = 'ID dashboard Superset maksimal 36 karakter (UUID dashboard).'
+    return
+  }
+
+  isSubmitting.value = true
 
   try {
     await dashboardContentService.create({
@@ -66,7 +77,12 @@ async function handleSave() {
     router.push('/admin/dashboards')
   } catch (err: any) {
     console.error('Gagal membuat dashboard:', err)
-    errorMessage.value = err.response?.data?.message || 'Gagal menyimpan dashboard ke server.'
+    const errors = err.response?.data?.errors
+    const firstErr = errors && typeof errors === 'object' ? Object.values(errors).flat()[0] : null
+    errorMessage.value =
+      (typeof firstErr === 'string' && firstErr) ||
+      err.response?.data?.message ||
+      'Gagal menyimpan dashboard ke server.'
   } finally {
     isSubmitting.value = false
   }
@@ -157,17 +173,15 @@ async function handleSave() {
 
       <!-- Field 4: Sumber Data -->
       <div class="flex flex-col gap-[4px] items-start w-full">
-        <div class="flex items-center justify-between w-full">
-          <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-            Sumber Data (Embedded Dashboard ID / URL)
-          </label>
-          <span class="text-[12px] text-[#64748b]">Preset UUID atau URL Superset</span>
-        </div>
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Sumber Data
+        </label>
         <input
           v-model="form.supersetId"
           type="text"
           required
-          placeholder="Masukkan Embedded Dashboard ID (cth: c8b5a066-f7ae-...) atau URL"
+          maxlength="36"
+          placeholder="Masukkan UUID dashboard Superset (contoh: c8b5a066-f7ae-4b75-b06d-eee47f892804)"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
         <div v-if="supersetList.length > 0" class="flex items-center gap-2 flex-wrap mt-1">
@@ -176,11 +190,19 @@ async function handleSave() {
             v-for="sup in supersetList"
             :key="sup.id"
             type="button"
-            @click="form.supersetId = sup.host"
-            class="text-[11px] px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer transition border border-slate-200"
+            @click="selectedSupersetHost = sup.host"
+            :class="[
+              'text-[11px] px-2 py-0.5 rounded cursor-pointer transition border',
+              selectedSupersetHost === sup.host
+                ? 'bg-[#eaf0ff] text-[#2952cc] border-[#2952cc]'
+                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
+            ]"
           >
             {{ sup.host }}
           </button>
+          <span v-if="selectedSupersetHost" class="text-[11px] text-[#64748b]">
+            Masukkan UUID dashboard dari {{ selectedSupersetHost }} di kolom di atas.
+          </span>
         </div>
       </div>
 
@@ -206,7 +228,7 @@ async function handleSave() {
       </div>
 
       <!-- Form Actions Footer (Figma: Form actions) -->
-      <div class="flex items-center justify-end gap-[12px] pt-[20px] border-t border-[#e2e8f0] w-full">
+      <div class="flex items-center justify-end gap-[12px] pt-[4px] w-full">
         <button
           type="button"
           @click="router.push('/admin/dashboards')"

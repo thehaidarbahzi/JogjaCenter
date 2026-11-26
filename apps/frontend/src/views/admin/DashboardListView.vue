@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   LayoutDashboard,
@@ -10,12 +10,15 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  Info,
 } from 'lucide-vue-next'
 import { dashboardContentService } from '@/services/dashboardContentService'
 import { menuService } from '@/services/menuService'
 import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
+import { useAuth } from '@/composables/useAuth'
 
 const router = useRouter()
+const { hasPermission } = useAuth()
 
 export interface DashboardAdminItem {
   id: number
@@ -27,62 +30,16 @@ export interface DashboardAdminItem {
   updatedAt: string
 }
 
-// Default mock dashboards matching Figma Node 1:6649
-const defaultDashboards: DashboardAdminItem[] = [
-  {
-    id: 1,
-    title: 'Kunjungan Wisatawan Bulanan',
-    kategori: 'Pariwisata',
-    sumberData: 'bi.jogjakota.go.id',
-    publikasi: 'Public',
-    createdAt: '28 Jul 2026',
-    updatedAt: 'Hari ini, 08:30',
-  },
-  {
-    id: 2,
-    title: 'Sebaran Fasilitas Kesehatan',
-    kategori: 'Kesehatan',
-    sumberData: 'bi.dinkes.jogjakota.go.id',
-    publikasi: 'Public',
-    createdAt: '12 Agu 2026',
-    updatedAt: '25 Sep 2026',
-  },
-  {
-    id: 3,
-    title: 'Indikator Pendidikan Dasar',
-    kategori: 'Pendidikan',
-    sumberData: 'superset.bappeda.go.id',
-    publikasi: 'Private',
-    createdAt: '01 Agu 2026',
-    updatedAt: '10 Okt 2026',
-  },
-  {
-    id: 4,
-    title: 'Pendapatan Retribusi Wisata',
-    kategori: 'Pariwisata',
-    sumberData: 'data.pariwisata.jogjakota.go.id',
-    publikasi: 'Draft',
-    createdAt: '20 Agu 2026',
-    updatedAt: '02 Okt 2026',
-  },
-  {
-    id: 5,
-    title: 'Monitoring Kualitas Udara',
-    kategori: 'Lingkungan',
-    sumberData: 'bi.jogjakota.go.id',
-    publikasi: 'Public',
-    createdAt: '05 Sep 2026',
-    updatedAt: '09 Okt 2026',
-  },
-]
-
 const dashboards = ref<DashboardAdminItem[]>([])
+const totalCategoriesCount = ref(0)
 const isLoading = ref(false)
 
-// Delete confirmation modal state
+// Delete confirmation modal & feedback state
 const isDeleteModalOpen = ref(false)
 const dashboardToDelete = ref<{ id: number; title: string } | null>(null)
 const isDeleting = ref(false)
+const actionFeedback = ref('')
+const actionStatus = ref<'success' | 'error'>('error')
 
 onMounted(async () => {
   await loadDashboards()
@@ -92,26 +49,29 @@ async function loadDashboards() {
   isLoading.value = true
   try {
     const [contents, menus] = await Promise.all([
-      dashboardContentService.getAll().catch(() => null),
-      menuService.getAll().catch(() => []),
+      dashboardContentService.getAll(),
+      menuService.getAll(),
     ])
 
     const menuMap = new Map<number, string>()
     menus.forEach((m) => menuMap.set(m.id, m.name))
+    totalCategoriesCount.value = menus.length
 
     if (Array.isArray(contents)) {
       dashboards.value = contents.map((c) => ({
         id: c.id,
         title: c.name,
-        kategori: c.menu_id && menuMap.has(c.menu_id) ? (menuMap.get(c.menu_id) as string) : 'Pariwisata',
-        sumberData: 'bi.jogjakota.go.id',
+        kategori: c.menu_id && menuMap.has(c.menu_id) ? (menuMap.get(c.menu_id) as string) : '—',
+        sumberData: c.superset_id || '—',
         publikasi: c.visibility === 'public' ? 'Public' : c.visibility === 'private' ? 'Private' : 'Draft',
         createdAt: c.created_at ? new Date(c.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
-        updatedAt: c.updated_at ? new Date(c.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Hari ini',
+        updatedAt: c.updated_at ? new Date(c.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
       }))
     }
-  } catch (err) {
+  } catch (err: any) {
     console.warn('Gagal memuat dashboard dari backend:', err)
+    actionStatus.value = 'error'
+    actionFeedback.value = err?.response?.data?.message || 'Gagal memuat data dashboard dari server.'
   } finally {
     isLoading.value = false
   }
@@ -119,12 +79,14 @@ async function loadDashboards() {
 
 // Summary Metrics (dynamic reactive calculations)
 const totalDashboard = computed(() => dashboards.value.length)
-const totalTerbit = computed(() => dashboards.value.filter((d) => d.publikasi === 'Public').length)
+const totalTerbit = computed(() => dashboards.value.filter((d) => d.publikasi !== 'Draft').length)
 const totalDraft = computed(() => dashboards.value.filter((d) => d.publikasi === 'Draft').length)
 
-// Search & Filter
+// Search, Filter & Pagination
 const searchQuery = ref('')
 const selectedPublikasi = ref('Semua publikasi')
+const currentPage = ref(1)
+const perPage = 10
 
 const filteredDashboards = computed(() => {
   return dashboards.value.filter((d) => {
@@ -148,6 +110,22 @@ const filteredDashboards = computed(() => {
   })
 })
 
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredDashboards.value.length / perPage)))
+const paginatedDashboards = computed(() => {
+  const start = (currentPage.value - 1) * perPage
+  return filteredDashboards.value.slice(start, start + perPage)
+})
+
+watch([searchQuery, selectedPublikasi], () => {
+  currentPage.value = 1
+})
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages
+  }
+})
+
 function handleGoToCreate() {
   router.push('/admin/dashboards/create')
 }
@@ -164,13 +142,20 @@ function handleDeleteDashboard(id: number, title: string) {
 async function confirmDeleteDashboard() {
   if (!dashboardToDelete.value) return
   isDeleting.value = true
+  actionFeedback.value = ''
   const id = dashboardToDelete.value.id
   try {
     await dashboardContentService.delete(id)
-  } catch (e) {
-    console.warn('Backend delete failed, removing locally:', e)
-  } finally {
     dashboards.value = dashboards.value.filter((d) => d.id !== id)
+    actionStatus.value = 'success'
+    actionFeedback.value = 'Dashboard berhasil dihapus.'
+    setTimeout(() => { actionFeedback.value = '' }, 3500)
+  } catch (err: any) {
+    console.warn('Backend delete failed:', err)
+    actionStatus.value = 'error'
+    actionFeedback.value = err?.response?.data?.message || 'Gagal menghapus dashboard di server.'
+    setTimeout(() => { actionFeedback.value = '' }, 4500)
+  } finally {
     isDeleting.value = false
     isDeleteModalOpen.value = false
     dashboardToDelete.value = null
@@ -180,7 +165,7 @@ async function confirmDeleteDashboard() {
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Page Header (Figma 1:6611) -->
+    <!-- Page Header (Figma 353:52438) -->
     <div class="flex flex-col gap-[4px] items-start min-h-[72px] w-full">
       <p class="font-normal text-[12px] leading-[18px] text-[#2952cc] w-full">
         Administrasi / Dashboard
@@ -189,11 +174,31 @@ async function confirmDeleteDashboard() {
         Kelola Dashboard
       </h1>
       <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
-        Daftar seluruh dashboard interaktif visualisasi data Kota Yogyakarta.
+        Kelola katalog, pemilik, dan status publikasi dashboard pemerintah kota.
       </p>
     </div>
 
-    <!-- Summary Metrics (3 Cards - Figma 1:6617) -->
+    <!-- Action Feedback Banner -->
+    <div
+      v-if="actionFeedback"
+      :class="[
+        'p-3.5 rounded-[8px] text-[13px] font-medium flex items-center justify-between shadow-xs',
+        actionStatus === 'success'
+          ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+          : 'bg-rose-50 border border-rose-200 text-rose-800',
+      ]"
+    >
+      <span>{{ actionFeedback }}</span>
+      <button
+        type="button"
+        @click="actionFeedback = ''"
+        class="cursor-pointer font-bold ml-2 text-base leading-none hover:opacity-75"
+      >
+        ×
+      </button>
+    </div>
+
+    <!-- Summary Metrics (3 Cards - Figma 353:52438) -->
     <div class="flex flex-col sm:flex-row gap-[16px] items-start w-full">
       <!-- Card 1: Total Dashboard (Primary Gold border) -->
       <div class="bg-white border border-[#c9971c] rounded-[12px] drop-shadow-[0px_4px_8px_rgba(15,23,42,0.04)] flex flex-1 gap-[12px] h-[88px] items-center p-[16px] w-full">
@@ -203,6 +208,7 @@ async function confirmDeleteDashboard() {
         <div class="flex flex-1 flex-col gap-[2px] items-start">
           <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Total dashboard</p>
           <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalDashboard }}</p>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">{{ totalCategoriesCount }} kategori layanan</p>
         </div>
       </div>
 
@@ -214,6 +220,7 @@ async function confirmDeleteDashboard() {
         <div class="flex flex-1 flex-col gap-[2px] items-start">
           <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Sudah terbit</p>
           <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalTerbit }}</p>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Dapat diakses public/private</p>
         </div>
       </div>
 
@@ -225,6 +232,7 @@ async function confirmDeleteDashboard() {
         <div class="flex flex-1 flex-col gap-[2px] items-start">
           <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Draft</p>
           <p class="font-bold text-[22px] leading-[28px] text-[#0f172a]">{{ totalDraft }}</p>
+          <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">Perlu peninjauan</p>
         </div>
       </div>
     </div>
@@ -261,13 +269,14 @@ async function confirmDeleteDashboard() {
         </div>
       </div>
 
-      <!-- Add Action Button (Figma 1:6647: Primary Button) -->
+      <!-- Add Action Button (Figma 353:52438: Primary Button) -->
       <button
+        v-if="hasPermission('dashboard', 'buat')"
         type="button"
         @click="handleGoToCreate"
-        class="bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 flex h-[48px] items-center justify-center rounded-[8px] w-full sm:w-[160px] font-medium text-[14px] leading-[20px] text-white transition cursor-pointer shrink-0"
+        class="bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 flex h-[48px] items-center justify-center rounded-[8px] w-full sm:w-[132px] font-medium text-[14px] leading-[20px] text-white transition cursor-pointer shrink-0"
       >
-        Tambah Dashboard
+        Tambah
       </button>
     </div>
 
@@ -295,7 +304,7 @@ async function confirmDeleteDashboard() {
         </div>
         <div
           v-else
-          v-for="dash in filteredDashboards"
+          v-for="dash in paginatedDashboards"
           :key="dash.id"
           class="flex h-[64px] items-center px-[16px] w-full hover:bg-slate-50/70 transition"
         >
@@ -360,6 +369,7 @@ async function confirmDeleteDashboard() {
           <!-- AKSI (34px buttons with Pencil and Trash2) -->
           <div class="w-[88px] flex items-center justify-center gap-[8px] shrink-0">
             <button
+              v-if="hasPermission('dashboard', 'ubah')"
               type="button"
               @click="handleGoToEdit(dash.id)"
               class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-slate-50 text-slate-600 transition cursor-pointer"
@@ -368,6 +378,7 @@ async function confirmDeleteDashboard() {
               <Pencil class="size-[16px]" />
             </button>
             <button
+              v-if="hasPermission('dashboard', 'hapus')"
               type="button"
               @click="handleDeleteDashboard(dash.id, dash.title)"
               class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] hover:bg-rose-50 text-slate-600 hover:text-rose-600 transition cursor-pointer"
@@ -381,28 +392,50 @@ async function confirmDeleteDashboard() {
 
       <!-- Table Footer (Pagination - Figma 1:6702) -->
       <div class="border-t border-[#e2e8f0] flex items-center justify-between p-[16px] w-full text-[12px] leading-[18px] text-[#64748b]">
-        <span>Menampilkan 1–{{ filteredDashboards.length }} dari {{ filteredDashboards.length }} dashboard</span>
+        <span>Menampilkan {{ filteredDashboards.length ? `${(currentPage - 1) * perPage + 1}–${Math.min(currentPage * perPage, filteredDashboards.length)}` : '0' }} dari {{ filteredDashboards.length }} dashboard</span>
         <div class="flex gap-[4px] items-center">
           <button
             type="button"
-            disabled
-            class="border border-[#e2e8f0] flex items-center justify-center opacity-50 rounded-[8px] size-[32px] cursor-not-allowed"
+            @click="currentPage > 1 && currentPage--"
+            :disabled="currentPage <= 1"
+            class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[32px] bg-white text-[#64748b] hover:bg-slate-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <ChevronLeft class="size-[16px]" />
           </button>
-          <div class="bg-[#2952cc] flex items-center justify-center rounded-[8px] size-[32px] text-white font-normal text-[12px]">
-            1
-          </div>
+          <button
+            v-for="page in totalPages"
+            :key="page"
+            type="button"
+            @click="currentPage = page"
+            :class="[
+              'flex items-center justify-center rounded-[8px] size-[32px] font-normal text-[12px] cursor-pointer transition border',
+              page === currentPage
+                ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                : 'bg-white border-[#e2e8f0] text-[#475569] hover:bg-slate-50',
+            ]"
+          >
+            {{ page }}
+          </button>
           <button
             type="button"
-            disabled
-            class="border border-[#e2e8f0] flex items-center justify-center opacity-50 rounded-[8px] size-[32px] cursor-not-allowed"
+            @click="currentPage < totalPages && currentPage++"
+            :disabled="currentPage >= totalPages"
+            class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[32px] bg-white text-[#475569] hover:bg-slate-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <ChevronRight class="size-[16px]" />
           </button>
         </div>
       </div>
     </div>
+
+    <!-- Draft Note Banner (Figma 353:52438) -->
+    <div class="bg-[#fbf3dc] flex gap-[10px] items-center p-[12px] rounded-[8px] w-full text-[12px] leading-[18px] text-[#7a5600]">
+      <Info class="size-[18px] shrink-0 text-[#7a5600]" />
+      <span class="flex-1">
+        Dashboard berstatus Draft tidak akan muncul pada katalog public/private hingga diterbitkan.
+      </span>
+    </div>
+
     <!-- Modal Konfirmasi Hapus (Figma Node 159:50134) -->
     <ConfirmDeleteModal
       :is-open="isDeleteModalOpen"

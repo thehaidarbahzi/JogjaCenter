@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import {
   ShieldAlert,
   Info,
@@ -8,6 +8,7 @@ import {
 } from 'lucide-vue-next'
 import { userService } from '@/services/userServices'
 import { preferenceService } from '@/services/preferenceService'
+import { refreshAuthPermissions } from '@/composables/useAuth'
 
 type SettingBasis = 'role' | 'user'
 
@@ -25,15 +26,10 @@ export interface RoleUserItem {
   name: string
   email: string
   roleId: string
+  roles: string[]
 }
 
-// Predefined Users with fallback
-const users = ref<RoleUserItem[]>([
-  { id: 1, name: 'Ayu Prameswari', email: 'ayu@jogjakota.go.id', roleId: 'superadmin' },
-  { id: 2, name: 'Bima Saputra', email: 'bima@jogjakota.go.id', roleId: 'admin' },
-  { id: 3, name: 'Citra Ningrum', email: 'citra@jogjakota.go.id', roleId: 'user' },
-  { id: 4, name: 'Dimas Prabowo', email: 'dimas@jogjakota.go.id', roleId: 'admin' },
-])
+const users = ref<RoleUserItem[]>([])
 
 const selectedRoleId = ref('admin')
 const selectedUserId = ref<number | null>(null)
@@ -98,46 +94,77 @@ const blankPermissions: ModulePermission[] = [
   { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan ekspor log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
 ]
 
-// Current user custom permissions
-const userPermissions = ref<Record<number, ModulePermission[]>>({
-  1: JSON.parse(JSON.stringify(rolePermissions.value.superadmin)),
-  2: JSON.parse(JSON.stringify(rolePermissions.value.admin)),
-  3: JSON.parse(JSON.stringify(rolePermissions.value.user)),
-  4: JSON.parse(JSON.stringify(rolePermissions.value.admin)),
+// Explicit per-user permission overrides (only populated for customized users)
+const userPermissions = ref<Record<number, ModulePermission[]>>({})
+const activeUserMatrix = ref<ModulePermission[]>(JSON.parse(JSON.stringify(blankPermissions)))
+
+function normalizeRoleKey(raw?: string): 'superadmin' | 'admin' | 'user' {
+  const r = (raw || '').toLowerCase()
+  if (r.includes('super')) return 'superadmin'
+  if (r.includes('admin')) return 'admin'
+  return 'user'
+}
+
+function getInheritedRoleMatrix(user: RoleUserItem): ModulePermission[] {
+  const roleKeys = user.roles?.length ? user.roles : [user.roleId || 'user']
+  const baseTemplate = defaultRolePermissionsTemplate.user
+  const merged: ModulePermission[] = baseTemplate.map((m) => ({
+    ...m,
+    lihat: false,
+    buat: false,
+    ubah: false,
+    hapus: false,
+  }))
+
+  for (const rKey of roleKeys) {
+    const src = rolePermissions.value[rKey] || defaultRolePermissionsTemplate[rKey] || defaultRolePermissionsTemplate.user
+    merged.forEach((mod, idx) => {
+      const found = src.find((s) => s.key === mod.key)
+      if (found) {
+        merged[idx].lihat = merged[idx].lihat || Boolean(found.lihat)
+        merged[idx].buat = merged[idx].buat || Boolean(found.buat)
+        merged[idx].ubah = merged[idx].ubah || Boolean(found.ubah)
+        merged[idx].hapus = merged[idx].hapus || Boolean(found.hapus)
+      }
+    })
+  }
+
+  return merged
+}
+
+function matricesEqual(a: ModulePermission[], b: ModulePermission[]): boolean {
+  if (a.length !== b.length) return false
+  return a.every((modA) => {
+    const modB = b.find((m) => m.key === modA.key)
+    if (!modB) return false
+    return (
+      Boolean(modA.lihat) === Boolean(modB.lihat) &&
+      Boolean(modA.buat) === Boolean(modB.buat) &&
+      Boolean(modA.ubah) === Boolean(modB.ubah) &&
+      Boolean(modA.hapus) === Boolean(modB.hapus)
+    )
+  })
+}
+
+function syncActiveUserMatrix() {
+  if (!selectedUserId.value || !selectedUser.value) {
+    activeUserMatrix.value = JSON.parse(JSON.stringify(blankPermissions))
+    return
+  }
+  const existingOverride = userPermissions.value[selectedUserId.value]
+  if (existingOverride) {
+    activeUserMatrix.value = JSON.parse(JSON.stringify(existingOverride))
+  } else {
+    activeUserMatrix.value = getInheritedRoleMatrix(selectedUser.value)
+  }
+}
+
+watch([selectedUserId, basis], () => {
+  syncActiveUserMatrix()
 })
 
 onMounted(async () => {
-  // Load actual users from backend API
-  try {
-    const list = await userService.getUsers()
-    if (list && list.length > 0) {
-      users.value = list.map((u) => {
-        const normRole = (u.role || '').toLowerCase().includes('super')
-          ? 'superadmin'
-          : (u.role || '').toLowerCase().includes('admin')
-          ? 'admin'
-          : 'user'
-        return {
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          roleId: normRole,
-        }
-      })
-
-      // Initialize userPermissions for each user if not present
-      users.value.forEach((u) => {
-        if (!userPermissions.value[u.id]) {
-          const baseRole = rolePermissions.value[u.roleId] || rolePermissions.value.user
-          userPermissions.value[u.id] = JSON.parse(JSON.stringify(baseRole))
-        }
-      })
-    }
-  } catch (err) {
-    console.warn('Gagal memuat pengguna di RolesManagementView, menggunakan cadangan:', err)
-  }
-
-  // Load persisted permission overrides from preferences store if available
+  // 1. Load persisted permission matrices FIRST before initializing user UI state
   try {
     const prefs = await preferenceService.getAll().catch(() => [])
     const saved = prefs.find((p) => p.key === 'role_permissions')
@@ -146,13 +173,44 @@ onMounted(async () => {
       if (parsed.rolePermissions) {
         rolePermissions.value = { ...rolePermissions.value, ...parsed.rolePermissions }
       }
-      if (parsed.userPermissions) {
-        userPermissions.value = { ...userPermissions.value, ...parsed.userPermissions }
+      if (parsed.userPermissions && typeof parsed.userPermissions === 'object') {
+        userPermissions.value = { ...parsed.userPermissions }
       }
     }
   } catch (err) {
     console.warn('Gagal memuat pengaturan izin dari preferensi:', err)
   }
+
+  // 2. Load real registered users from backend API (exclude unactivated invitations)
+  try {
+    const list = await userService.getUsers()
+    if (Array.isArray(list)) {
+      users.value = list
+        .filter((u: any) => !u.isInvitation && typeof u.id === 'number')
+        .map((u: any) => {
+          const rolesList = Array.isArray(u.roles) && u.roles.length > 0
+            ? u.roles.map((r: string) => normalizeRoleKey(r))
+            : [normalizeRoleKey(u.role)]
+          const primaryRole = rolesList.includes('superadmin')
+            ? 'superadmin'
+            : rolesList.includes('admin')
+              ? 'admin'
+              : 'user'
+          return {
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            roleId: primaryRole,
+            roles: rolesList,
+          }
+        })
+    }
+  } catch (err) {
+    console.warn('Gagal memuat pengguna di RolesManagementView:', err)
+    users.value = []
+  }
+
+  syncActiveUserMatrix()
 })
 
 const selectedRole = computed(() => roles.find((r) => r.id === selectedRoleId.value))
@@ -163,7 +221,7 @@ const currentMatrix = computed(() => {
     return rolePermissions.value[selectedRoleId.value] || rolePermissions.value.admin
   } else {
     if (!selectedUserId.value) return blankPermissions
-    return userPermissions.value[selectedUserId.value] || blankPermissions
+    return activeUserMatrix.value
   }
 })
 
@@ -187,6 +245,18 @@ const isSaveDisabled = computed(() => {
   return basis.value === 'user' && !selectedUserId.value
 })
 
+function pruneUnchangedUserOverrides() {
+  for (const key of Object.keys(userPermissions.value)) {
+    const uid = Number(key)
+    const targetUser = users.value.find((u) => u.id === uid)
+    if (!targetUser) continue
+    const inherited = getInheritedRoleMatrix(targetUser)
+    if (matricesEqual(userPermissions.value[uid], inherited)) {
+      delete userPermissions.value[uid]
+    }
+  }
+}
+
 async function handleReset() {
   if (isSaveDisabled.value || isSaving.value || isResetting.value) return
   isResetting.value = true
@@ -200,11 +270,12 @@ async function handleReset() {
         rolePermissions.value[selectedRoleId.value] = JSON.parse(JSON.stringify(def))
       }
     } else if (basis.value === 'user' && selectedUserId.value) {
-      const targetUser = users.value.find((u) => u.id === selectedUserId.value)
-      const rId = targetUser?.roleId || 'user'
-      const def = defaultRolePermissionsTemplate[rId] || defaultRolePermissionsTemplate.user
-      userPermissions.value[selectedUserId.value] = JSON.parse(JSON.stringify(def))
+      // Clear per-user override so user inherits from rolePermissions again
+      delete userPermissions.value[selectedUserId.value]
+      syncActiveUserMatrix()
     }
+
+    pruneUnchangedUserOverrides()
 
     // Persist full permission matrices to backend preferences store
     const allPrefs = await preferenceService.getAll().catch(() => [])
@@ -217,6 +288,7 @@ async function handleReset() {
       },
       allPrefs,
     )
+    await refreshAuthPermissions(true)
 
     successMessage.value = 'Hak akses berhasil dikembalikan ke pengaturan awal.'
     saveSuccess.value = true
@@ -242,18 +314,7 @@ async function handleSave() {
   saveSuccess.value = false
 
   try {
-    // If saving in user mode, also synchronize role assignment if applicable
-    if (basis.value === 'user' && selectedUserId.value) {
-      const targetUser = users.value.find((u) => u.id === selectedUserId.value)
-      if (targetUser) {
-        const roleIdNum = targetUser.roleId === 'superadmin' ? 1 : targetUser.roleId === 'admin' ? 2 : 3
-        await userService.updateUser(targetUser.id, {
-          fullname: targetUser.name,
-          email: targetUser.email,
-          role_id: roleIdNum,
-        }).catch(() => {})
-      }
-    }
+    pruneUnchangedUserOverrides()
 
     // Persist full permission matrices in backend preferences store
     const allPrefs = await preferenceService.getAll().catch(() => [])
@@ -266,6 +327,7 @@ async function handleSave() {
       },
       allPrefs,
     )
+    await refreshAuthPermissions(true)
 
     successMessage.value = 'Perubahan hak akses berhasil disimpan.'
     saveSuccess.value = true
@@ -286,6 +348,16 @@ async function handleSave() {
 function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'ubah' | 'hapus') {
   if (basis.value === 'user' && !selectedUserId.value) return
   item[field] = !item[field]
+
+  if (basis.value === 'user' && selectedUser.value) {
+    const uid = selectedUser.value.id
+    const inherited = getInheritedRoleMatrix(selectedUser.value)
+    if (matricesEqual(activeUserMatrix.value, inherited)) {
+      delete userPermissions.value[uid]
+    } else {
+      userPermissions.value[uid] = JSON.parse(JSON.stringify(activeUserMatrix.value))
+    }
+  }
 }
 </script>
 
@@ -432,9 +504,9 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
             type="button"
             @click="handleReset"
             :disabled="isSaveDisabled || isSaving || isResetting"
-            class="h-[48px] px-5 rounded-[8px] font-medium text-[14px] leading-[20px] border border-[#e2e8f0] bg-white text-[#475569] hover:bg-slate-50 hover:text-[#0f172a] active:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 transition"
+            class="h-[48px] w-[126px] rounded-[8px] font-medium text-[14px] leading-[20px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center justify-center transition"
           >
-            <span v-if="!isResetting">Reset Default</span>
+            <span v-if="!isResetting">Reset</span>
             <span v-else>Mereset...</span>
           </button>
 
@@ -465,7 +537,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
             {{ matrixTitle }}
           </h2>
           <p class="text-[12px] font-normal leading-[18px] text-[#64748b]">
-            {{ matrixDescription }}
+            {{ basis === 'user' && !selectedUser ? matrixDescription : 'Centang izin yang diperlukan untuk setiap modul.' }}
           </p>
         </div>
 
@@ -479,16 +551,16 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
         <div class="w-[290px] shrink-0">
           MODUL
         </div>
-        <div class="flex-1 sm:w-[196px] text-center">
+        <div class="flex-1 sm:w-[196px]">
           LIHAT
         </div>
-        <div class="flex-1 sm:w-[196px] text-center">
+        <div class="flex-1 sm:w-[196px]">
           BUAT
         </div>
-        <div class="flex-1 sm:w-[196px] text-center">
+        <div class="flex-1 sm:w-[196px]">
           UBAH
         </div>
-        <div class="flex-1 sm:w-[196px] text-center">
+        <div class="flex-1 sm:w-[196px]">
           HAPUS
         </div>
       </div>
@@ -511,7 +583,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
           </div>
 
           <!-- LIHAT -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-center">
+          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
             <button
               type="button"
               @click="togglePermission(item, 'lihat')"
@@ -532,7 +604,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
           </div>
 
           <!-- BUAT -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-center">
+          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
             <button
               v-if="item.hasBuat !== false"
               type="button"
@@ -554,7 +626,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
           </div>
 
           <!-- UBAH -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-center">
+          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
             <button
               v-if="item.hasUbah !== false"
               type="button"
@@ -576,7 +648,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
           </div>
 
           <!-- HAPUS -->
-          <div class="flex-1 sm:w-[196px] flex items-center justify-center">
+          <div class="flex-1 sm:w-[196px] flex items-center justify-start">
             <button
               v-if="item.hasHapus !== false"
               type="button"

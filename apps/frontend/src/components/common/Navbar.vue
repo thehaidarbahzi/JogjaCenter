@@ -83,7 +83,7 @@ async function handleLogout() {
               {{ currentUser.name }}
             </p>
             <p class="font-normal text-[12px] leading-[18px] text-[#64748b] truncate">
-              {{ currentUser.email || `${currentUser.name.toLowerCase().replace(/\s+/g, '')}@jogjakota.go.id` }}
+              {{ currentUser.email || (currentUser.username ? `@${currentUser.username}` : '—') }}
             </p>
             <div class="mt-1">
               <span class="bg-[#d6e9fd] text-[#0775c5] text-[12px] font-normal px-[8px] py-[2px] rounded-full inline-block">

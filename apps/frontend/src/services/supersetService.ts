@@ -65,10 +65,18 @@ export const supersetService = {
         return response.data
     },
 
-    async fetchGuestToken(dashboardId?: string): Promise<{ token: string; dashboard_id: string; superset_domain: string }> {
+    async fetchGuestToken(
+        dashboardId?: string,
+        menuContentId?: number | string
+    ): Promise<{ token: string; dashboard_id: string; superset_domain: string }> {
+        const body: Record<string, string | number> = {}
+        if (dashboardId) body.dashboard_id = dashboardId
+        if (menuContentId !== undefined && menuContentId !== null && menuContentId !== '') {
+            body.menu_content_id = menuContentId
+        }
         const response = await apiClient.post<{ token: string; dashboard_id: string; superset_domain: string }>(
             '/app/dashboard/guest-token',
-            dashboardId ? { dashboard_id: dashboardId } : {}
+            body
         )
         return response.data
     },

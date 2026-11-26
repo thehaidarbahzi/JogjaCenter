@@ -26,6 +26,13 @@ class PreferenceController extends Controller
         $type = $request->input("type", "text");
         $key = (string) $request->input("key", "");
 
+        if ($key === "role_permissions" && !$this->isSuperadmin($request)) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat mengubah matriks hak akses."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $hasFile = $request->hasFile("value") || $request->hasFile("file");
 
         $rules = [
@@ -93,7 +100,11 @@ class PreferenceController extends Controller
         }
 
         try {
-            activity("preferensi")
+            $logName = $preference->key === "role_permissions" ? "hak akses" : "preferensi";
+            $loggedVal = $preference->type === "image"
+                ? "[image]"
+                : (json_decode((string) $preference->value, true) ?? $preference->value);
+            activity($logName)
                 ->causedBy($request->user())
                 ->performedOn($preference)
                 ->event($existing ? "updated" : "created")
@@ -102,6 +113,11 @@ class PreferenceController extends Controller
                     "device" => $request->userAgent() ?? "Web Browser",
                     "key" => $preference->key,
                     "type" => $preference->type,
+                    "attributes" => [
+                        "key" => $preference->key,
+                        "type" => $preference->type,
+                        "value" => $loggedVal,
+                    ],
                 ])
                 ->log(($existing ? "Memperbarui" : "Menambahkan") . " pengaturan preferensi: " . $preference->key);
         } catch (\Throwable $e) {
@@ -133,6 +149,12 @@ class PreferenceController extends Controller
 
         if (!$preference) {
             $fallbackKey = (string) ($request->input("key") ?: ($idInput ?: "pref_" . Str::random(6)));
+            if (($fallbackKey === "role_permissions" || $request->input("key") === "role_permissions") && !$this->isSuperadmin($request)) {
+                return response()->json(
+                    ["message" => "Forbidden: Hanya Superadmin yang dapat mengubah matriks hak akses."],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
             $preference = Preference::create([
                 "key" => $fallbackKey,
                 "value" => "",
@@ -163,6 +185,12 @@ class PreferenceController extends Controller
 
         $newType = $validation["type"] ?? $preference->type ?? "text";
         $newKey = $validation["key"] ?? $preference->key;
+        if (($newKey === "role_permissions" || $preference->key === "role_permissions") && !$this->isSuperadmin($request)) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat mengubah matriks hak akses."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
         $newValue = null;
         $oldValue = null;
 
@@ -235,18 +263,29 @@ class PreferenceController extends Controller
         }
 
         try {
-            activity("preferensi")
+            $logName = $preference->key === "role_permissions" ? "hak akses" : "preferensi";
+            $loggedNewVal = $preference->type === "image"
+                ? "[image]"
+                : (json_decode((string) $preference->value, true) ?? $preference->value);
+            $loggedOldVal = $oldAttributes["value"] === "[image]"
+                ? "[image]"
+                : (json_decode((string) $oldAttributes["value"], true) ?? $oldAttributes["value"]);
+            activity($logName)
                 ->causedBy($request->user())
                 ->performedOn($preference)
                 ->event("updated")
                 ->withProperties([
                     "ip" => $request->ip(),
                     "device" => $request->userAgent() ?? "Web Browser",
-                    "old" => $oldAttributes,
+                    "old" => [
+                        "key" => $oldAttributes["key"],
+                        "type" => $oldAttributes["type"],
+                        "value" => $loggedOldVal,
+                    ],
                     "attributes" => [
                         "key" => $preference->key,
                         "type" => $preference->type,
-                        "value" => $preference->type === "image" ? "[image]" : $preference->value,
+                        "value" => $loggedNewVal,
                     ],
                 ])
                 ->log("Memperbarui preferensi web: " . $preference->key);
@@ -272,6 +311,21 @@ class PreferenceController extends Controller
                 if (preg_match('/^data:image\/([a-zA-Z0-9\+\-\.]+);base64,(.+)$/s', $base64Input, $matches)) {
                     $url = $this->saveBase64ToStorage($matches[1], $matches[2], $key);
                     $path = Str::replaceFirst('/storage/', '', $url);
+
+                    try {
+                        activity("preferensi")
+                            ->causedBy($request->user())
+                            ->event("uploaded")
+                            ->withProperties([
+                                "ip" => $request->ip(),
+                                "device" => $request->userAgent() ?? "Web Browser",
+                                "key" => $key,
+                                "url" => $url,
+                            ])
+                            ->log("Mengunggah aset gambar preferensi: " . $key);
+                    } catch (\Throwable $e) {
+                        // activity logging fallback
+                    }
 
                     return response()->json([
                         "message" => "Image uploaded successfully.",
@@ -299,6 +353,21 @@ class PreferenceController extends Controller
             $path = $this->storeImage($file, $key);
             $url = "/storage/{$path}";
 
+            try {
+                activity("preferensi")
+                    ->causedBy($request->user())
+                    ->event("uploaded")
+                    ->withProperties([
+                        "ip" => $request->ip(),
+                        "device" => $request->userAgent() ?? "Web Browser",
+                        "key" => $key,
+                        "url" => $url,
+                    ])
+                    ->log("Mengunggah aset gambar preferensi: " . $key);
+            } catch (\Throwable $e) {
+                // activity logging fallback
+            }
+
             return response()->json([
                 "message" => "Image uploaded successfully.",
                 "path" => $path,
@@ -325,6 +394,13 @@ class PreferenceController extends Controller
             return response()->json(
                 ["message" => "Preference does not exist."],
                 Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        if ($preference->key === "role_permissions" && !$this->isSuperadmin($request)) {
+            return response()->json(
+                ["message" => "Forbidden: Hanya Superadmin yang dapat menghapus matriks hak akses."],
+                Response::HTTP_FORBIDDEN,
             );
         }
 
@@ -359,6 +435,8 @@ class PreferenceController extends Controller
 
     public function show(Request $request, ?string $id = null)
     {
+        $isSuperadmin = $this->isSuperadmin($request);
+
         if ($id != null) {
             $preference = is_numeric($id)
                 ? Preference::find((int) $id)
@@ -371,16 +449,37 @@ class PreferenceController extends Controller
                 );
             }
 
+            if ($preference->key === "role_permissions" && !$isSuperadmin) {
+                return response()->json(
+                    ["message" => "Forbidden: Hanya Superadmin yang dapat mengakses matriks hak akses."],
+                    Response::HTTP_FORBIDDEN,
+                );
+            }
+
             return response()->json(
                 ["data" => $preference],
                 Response::HTTP_OK,
             );
         }
 
+        $preferences = Preference::all();
+        if (!$isSuperadmin) {
+            $preferences = $preferences->reject(fn ($p) => $p->key === "role_permissions")->values();
+        }
+
         return response()->json(
-            ["data" => Preference::all()],
+            ["data" => $preferences],
             Response::HTTP_OK,
         );
+    }
+
+    private function isSuperadmin(Request $request): bool
+    {
+        $user = $request->user("sanctum") ?? $request->user();
+        if (!$user) {
+            return false;
+        }
+        return $user->roles()->where("name", "superadmin")->exists();
     }
 
     /**
@@ -487,6 +586,9 @@ class PreferenceController extends Controller
                     if (isset($data['appName'])) {
                         Preference::updateOrCreate(['key' => 'identitas_appName'], ['value' => $data['appName'], 'type' => 'text']);
                     }
+                    if (array_key_exists('institutionName', $data)) {
+                        Preference::updateOrCreate(['key' => 'identitas_institutionName'], ['value' => $data['institutionName'] ?? '', 'type' => 'text']);
+                    }
                     if (isset($data['logoUrl'])) {
                         Preference::updateOrCreate(['key' => 'identitas_logoUrl'], ['value' => $data['logoUrl'], 'type' => 'text']);
                     }
@@ -519,9 +621,9 @@ class PreferenceController extends Controller
             } elseif ($key === 'footer') {
                 $data = is_array($value) ? $value : json_decode((string) $value, true);
                 if (is_array($data)) {
-                    foreach (['title', 'description', 'address', 'phone', 'email', 'copyright'] as $f) {
-                        if (isset($data[$f])) {
-                            Preference::updateOrCreate(['key' => "footer_{$f}"], ['value' => $data[$f], 'type' => 'text']);
+                    foreach (['title', 'description', 'address', 'phone', 'email', 'copyright', 'instagram', 'youtube'] as $f) {
+                        if (array_key_exists($f, $data)) {
+                            Preference::updateOrCreate(['key' => "footer_{$f}"], ['value' => $data[$f] ?? '', 'type' => 'text']);
                         }
                     }
                 }

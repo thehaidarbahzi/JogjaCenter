@@ -18,19 +18,14 @@ const form = ref({
 })
 
 const isLoading = ref(false)
+const isLoaded = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 
 onMounted(async () => {
   if (userId) {
     try {
-      let user: any = null
-      try {
-        user = await userService.getUserById(userId)
-      } catch {
-        const users = await userService.getUsers()
-        user = users.find((u) => String(u.id) === String(userId))
-      }
+      const user = await userService.getUserById(userId)
 
       if (user) {
         form.value.name = user.fullname || user.name || ''
@@ -51,9 +46,14 @@ onMounted(async () => {
             : 'User'
         form.value.statusInvite = user.status || 'Aktif'
       }
-    } catch (e) {
+    } catch (e: any) {
       console.warn('Gagal memuat data pengguna:', e)
+      errorMessage.value = e?.response?.data?.message || 'Gagal memuat data pengguna.'
+    } finally {
+      isLoaded.value = true
     }
+  } else {
+    isLoaded.value = true
   }
 })
 
@@ -80,6 +80,14 @@ async function handleSave() {
     }, 800)
   } catch (err: any) {
     console.error('Gagal memperbarui pengguna:', err)
+    const errors = err.response?.data?.errors
+    if (errors && typeof errors === 'object') {
+      const firstErr = Object.values(errors).flat()[0]
+      if (typeof firstErr === 'string' && firstErr) {
+        errorMessage.value = firstErr
+        return
+      }
+    }
     errorMessage.value =
       err.response?.data?.message || 'Gagal menyimpan perubahan data pengguna.'
   } finally {
@@ -90,15 +98,15 @@ async function handleSave() {
 
 <template>
   <div class="flex flex-col gap-[24px] w-full max-w-[1200px] font-sans">
-    <!-- Header & Breadcrumbs (Figma: Edit User Admin - Hi-Fi v2) -->
+    <!-- Header & Breadcrumbs (Figma: Edit Pengguna 353:50581) -->
     <div class="flex flex-col gap-[4px] items-start w-full">
       <nav class="text-[12px] leading-[18px] font-normal flex items-center gap-[6px]">
-        <router-link to="/admin/users" class="text-[#2952cc] hover:underline">User Admin</router-link>
-        <span class="text-[#64748b]">/</span>
-        <span class="text-[#64748b]">{{ form.name || 'Edit User' }}</span>
+        <router-link to="/admin/users" class="text-[#2952cc] hover:underline">Pengguna</router-link>
+        <span class="text-[#2952cc]">/</span>
+        <span class="text-[#2952cc]">{{ form.name || 'Edit User' }}</span>
       </nav>
       <h1 class="font-bold text-[28px] leading-[36px] text-[#0f172a] w-full">
-        Edit User Admin
+        Edit Pengguna
       </h1>
       <p class="font-normal text-[14px] leading-[22px] text-[#64748b] w-full">
         Perbarui identitas, peran, dan keamanan akun pengguna.
@@ -158,8 +166,16 @@ async function handleSave() {
               required
               maxlength="100"
               placeholder="Masukkan nama lengkap"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+              :class="[
+                'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+                isLoaded && !form.name.trim()
+                  ? 'border-[#d33027] focus:border-[#d33027]'
+                  : 'border-[#e2e8f0] focus:border-[#2952cc]',
+              ]"
             />
+            <p v-if="isLoaded && !form.name.trim()" class="text-[12px] leading-[18px] text-[#d33027]">
+              Nama lengkap tidak boleh kosong.
+            </p>
           </div>
 
           <!-- Username -->
@@ -172,8 +188,16 @@ async function handleSave() {
               type="text"
               maxlength="30"
               placeholder="Masukkan username (opsional)"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+              :class="[
+                'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+                errorMessage && !form.username.trim()
+                  ? 'border-[#d33027] focus:border-[#d33027]'
+                  : 'border-[#e2e8f0] focus:border-[#2952cc]',
+              ]"
             />
+            <p v-if="errorMessage && !form.username.trim()" class="text-[12px] leading-[18px] text-[#d33027]">
+              Username tidak boleh kosong
+            </p>
           </div>
         </div>
 
@@ -190,8 +214,19 @@ async function handleSave() {
               required
               maxlength="255"
               placeholder="contoh@jogjakota.go.id"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+              :class="[
+                'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+                !form.email.trim() || (errorMessage && errorMessage.toLowerCase().includes('email'))
+                  ? 'border-[#d33027] focus:border-[#d33027]'
+                  : 'border-[#e2e8f0] focus:border-[#2952cc]',
+              ]"
             />
+            <p
+              v-if="!form.email.trim() || (errorMessage && errorMessage.toLowerCase().includes('email'))"
+              class="text-[12px] leading-[18px] text-[#d33027]"
+            >
+              {{ !form.email.trim() ? 'Alamat email wajib diisi.' : errorMessage }}
+            </p>
           </div>
 
           <!-- Role -->
@@ -229,7 +264,7 @@ async function handleSave() {
       </div>
 
       <!-- Form actions (Figma: Form actions) -->
-      <div class="flex items-center justify-end gap-[12px] pt-[20px] border-t border-[#e2e8f0] w-full">
+      <div class="flex items-center justify-end gap-[12px] pt-[4px] w-full">
         <button
           type="button"
           @click="handleBack"

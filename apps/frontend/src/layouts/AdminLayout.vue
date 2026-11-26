@@ -27,8 +27,13 @@ const preferencesStore = usePreferencesStore()
 const {
   currentUser,
   isAuthenticated,
-  isSuperadmin,
-  isAdmin,
+  canManageUsers,
+  canViewParents,
+  canManageDashboards,
+  canManageSuperset,
+  canManagePreferences,
+  canManageRoles,
+  canViewLogs,
   canViewAdministration,
   syncUserFromStorage,
   clearAuth,
@@ -51,37 +56,21 @@ const generalNav = [
   { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
 ]
 
-// Administrasi group filtered strictly by permissions:
-// 1. Not logged in: Empty (section hidden)
-// 2. User: Empty (section hidden)
-// 3. Admin: Operational features only (Kelola Kategori, Kelola Dashboard, Superset, Log Aktivitas)
-// 4. Superadmin: Full access (All 7 items)
+// Administrasi group filtered dynamically by effective permissions from role_permissions matrix
 const visibleAdminNav = computed(() => {
   if (!isAuthenticated.value) return []
 
-  if (isSuperadmin.value) {
-    return [
-      { name: 'User/Admin', icon: Users, path: '/admin/users' },
-      { name: 'Kelola Kategori', icon: FolderTree, path: '/admin/parents' },
-      { name: 'Kelola Dashboard', icon: FolderKanban, path: '/admin/dashboards' },
-      { name: 'Superset', icon: Database, path: '/admin/superset' },
-      { name: 'Preferensi', icon: Sliders, path: '/admin/preferences' },
-      { name: 'Hak Akses', icon: ShieldCheck, path: '/admin/roles' },
-      { name: 'Log Aktivitas', icon: History, path: '/admin/logs' },
-    ]
-  }
+  const items = [
+    { name: 'Kelola Pengguna', icon: Users, path: '/admin/users', allowed: canManageUsers.value },
+    { name: 'Kelola Kategori', icon: FolderTree, path: '/admin/parents', allowed: canViewParents.value },
+    { name: 'Kelola Dashboard', icon: FolderKanban, path: '/admin/dashboards', allowed: canManageDashboards.value },
+    { name: 'Superset', icon: Database, path: '/admin/superset', allowed: canManageSuperset.value },
+    { name: 'Preferensi', icon: Sliders, path: '/admin/preferences', allowed: canManagePreferences.value },
+    { name: 'Hak Akses', icon: ShieldCheck, path: '/admin/roles', allowed: canManageRoles.value },
+    { name: 'Log Aktivitas', icon: History, path: '/admin/logs', allowed: canViewLogs.value },
+  ]
 
-  if (isAdmin.value) {
-    return [
-      { name: 'Kelola Kategori', icon: FolderTree, path: '/admin/parents' },
-      { name: 'Kelola Dashboard', icon: FolderKanban, path: '/admin/dashboards' },
-      { name: 'Superset', icon: Database, path: '/admin/superset' },
-      { name: 'Log Aktivitas', icon: History, path: '/admin/logs' },
-    ]
-  }
-
-  // Regular user has no admin nav
-  return []
+  return items.filter((item) => item.allowed)
 })
 
 // Halaman detail variant detection for sidebar back button
@@ -107,7 +96,7 @@ function handleBack() {
 
 function isCurrentRoute(path: string): boolean {
   if (path === '/') return route.path === '/'
-  if (path === '/dashboard') return route.path === '/dashboard' || (route.path.startsWith('/dashboard/') && !isDetailPage.value)
+  if (path === '/dashboard') return route.path === '/dashboard' || route.path.startsWith('/dashboard/')
   return route.path === path || route.path.startsWith(path + '/')
 }
 
