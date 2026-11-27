@@ -12,8 +12,6 @@ import {
   BadgeCheck,
   Check,
   Image as ImageIcon,
-  Instagram,
-  Youtube,
   MapPin,
   Phone,
   Mail,
@@ -300,7 +298,7 @@ async function handleLogoChange(event: Event) {
   try {
     isUploadingLogo.value = true
     const res = await preferenceService.upload(file, 'logo')
-    identitasForm.value.logoUrl = res.url
+    identitasForm.value.logoUrl = resolveAssetUrl(res.url)
     pendingLogoFile.value = null
     markDirty()
   } catch (err: any) {
@@ -347,7 +345,7 @@ async function handleFaviconChange(event: Event) {
   try {
     isUploadingFavicon.value = true
     const res = await preferenceService.upload(file, 'favicon')
-    identitasForm.value.faviconUrl = res.url
+    identitasForm.value.faviconUrl = resolveAssetUrl(res.url)
     pendingFaviconFile.value = null
     markDirty()
   } catch (err: any) {
@@ -394,7 +392,7 @@ async function handleBannerChange(event: Event) {
   try {
     isUploadingBanner.value = true
     const res = await preferenceService.upload(file, 'banner')
-    bannerForm.value.imageUrl = res.url
+    bannerForm.value.imageUrl = resolveAssetUrl(res.url)
     pendingBannerFile.value = null
     markDirty()
   } catch (err: any) {
@@ -447,12 +445,12 @@ async function handleSave() {
     if (activeTab.value === 'identitas') {
       if (pendingLogoFile.value) {
         const res = await preferenceService.upload(pendingLogoFile.value, 'logo')
-        identitasForm.value.logoUrl = res.url
+        identitasForm.value.logoUrl = resolveAssetUrl(res.url)
         pendingLogoFile.value = null
       }
       if (pendingFaviconFile.value) {
         const res = await preferenceService.upload(pendingFaviconFile.value, 'favicon')
-        identitasForm.value.faviconUrl = res.url
+        identitasForm.value.faviconUrl = resolveAssetUrl(res.url)
         pendingFaviconFile.value = null
       }
       await preferencesStore.saveSection('identitas', identitasForm.value)
@@ -461,7 +459,7 @@ async function handleSave() {
     } else if (activeTab.value === 'banner') {
       if (pendingBannerFile.value) {
         const res = await preferenceService.upload(pendingBannerFile.value, 'banner')
-        bannerForm.value.imageUrl = res.url
+        bannerForm.value.imageUrl = resolveAssetUrl(res.url)
         pendingBannerFile.value = null
       }
       await preferencesStore.saveSection('banner', bannerForm.value)
@@ -1547,14 +1545,6 @@ async function handleSave() {
               <p class="text-[12px] text-[#e2e8f0] leading-[18px]">
                 {{ footerForm.description || 'Portal data terpadu untuk mendukung transparansi dan layanan publik Daerah Istimewa Yogyakarta.' }}
               </p>
-              <div class="flex gap-[8px] items-start">
-                <div class="bg-[#183278] flex items-center justify-center rounded-full size-[32px] shrink-0">
-                  <Instagram class="size-[15px] text-white" />
-                </div>
-                <div class="bg-[#183278] flex items-center justify-center rounded-full size-[32px] shrink-0">
-                  <Youtube class="size-[15px] text-white" />
-                </div>
-              </div>
             </div>
 
             <!-- Contact -->
