@@ -1,18 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { Mail, Phone, MapPin, Instagram, Youtube } from 'lucide-vue-next'
+import { Mail, Phone, MapPin } from 'lucide-vue-next'
 import { usePreferencesStore } from '@/stores/preferencesStore'
 
 const preferencesStore = usePreferencesStore()
-
-function normalizeSocialHref(raw?: string): string {
-  const val = (raw || '').trim()
-  if (!val) return ''
-  return val.startsWith('http://') || val.startsWith('https://') ? val : `https://${val}`
-}
-
-const instagramHref = computed(() => normalizeSocialHref(preferencesStore.footer.instagram))
-const youtubeHref = computed(() => normalizeSocialHref(preferencesStore.footer.youtube))
 </script>
 
 <template>
@@ -33,28 +23,6 @@ const youtubeHref = computed(() => normalizeSocialHref(preferencesStore.footer.y
         <p class="font-normal text-[12px] leading-[18px] text-[#e2e8f0] max-w-[410px]">
           {{ preferencesStore.footer.description || 'Mendukung layanan publik yang transparan, responsif, dan berbasis data untuk masyarakat Daerah Istimewa Yogyakarta.' }}
         </p>
-        <div v-if="instagramHref || youtubeHref" class="flex gap-[8px] items-center pt-1">
-          <a
-            v-if="instagramHref"
-            :href="instagramHref"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Instagram"
-            class="bg-[#183278] hover:bg-white/20 flex items-center justify-center rounded-full size-[32px] transition shrink-0"
-          >
-            <Instagram class="size-[15px] text-white" />
-          </a>
-          <a
-            v-if="youtubeHref"
-            :href="youtubeHref"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="YouTube"
-            class="bg-[#183278] hover:bg-white/20 flex items-center justify-center rounded-full size-[32px] transition shrink-0"
-          >
-            <Youtube class="size-[15px] text-white" />
-          </a>
-        </div>
       </div>
 
       <!-- Footer / Kontak -->

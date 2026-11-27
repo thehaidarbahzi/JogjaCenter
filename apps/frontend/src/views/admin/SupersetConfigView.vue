@@ -226,11 +226,11 @@ async function confirmDelete() {
     <!-- Table Section (Figma 1:6869) -->
     <div class="bg-white border border-[#e2e8f0] rounded-[12px] shadow-[0px_4px_14px_0px_rgba(15,23,42,0.05)] overflow-hidden">
       <div class="overflow-x-auto">
-        <div class="min-w-[1050px]">
+        <div class="w-full min-w-max">
           <!-- Table Header -->
           <div class="bg-[#f1f5f9] border-b border-[#e2e8f0] h-[48px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
             <div class="w-[70px] shrink-0">ID</div>
-            <div class="w-[270px] shrink-0">HOST SERVER</div>
+            <div class="flex-1 min-w-[270px]">HOST SERVER</div>
             <div class="w-[190px] shrink-0">USERNAME</div>
             <div class="w-[100px] shrink-0">PASSWORD</div>
             <div class="w-[130px] shrink-0">CREATED AT</div>
@@ -256,7 +256,7 @@ async function confirmDelete() {
               <div class="w-[70px] shrink-0 text-[14px] font-medium text-[#0f172a]">
                 {{ item.idLabel || item.id }}
               </div>
-              <div class="w-[270px] shrink-0 text-[12px] text-[#475569] truncate" :title="item.hostServer">
+              <div class="flex-1 min-w-[270px] text-[12px] text-[#475569] truncate" :title="item.hostServer">
                 {{ item.hostServer }}
               </div>
               <div class="w-[190px] shrink-0 text-[14px] text-[#475569] truncate">
