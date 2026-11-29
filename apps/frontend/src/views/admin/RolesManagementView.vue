@@ -14,12 +14,11 @@ type SettingBasis = 'role' | 'user'
 
 const basis = ref<SettingBasis>('role')
 
-// Predefined Roles
-const roles = [
+// Roles fetched dynamically from backend (Superadmin excluded: always retains full access)
+const roles = ref<Array<{ id: string; name: string }>>([
   { id: 'admin', name: 'Admin' },
-  { id: 'superadmin', name: 'Superadmin' },
   { id: 'user', name: 'User' },
-]
+])
 
 export interface RoleUserItem {
   id: number
@@ -56,42 +55,40 @@ export interface ModulePermission {
 // System factory default permissions per role (SRS compliant)
 const defaultRolePermissionsTemplate: Record<string, ModulePermission[]> = {
   admin: [
-    { key: 'dashboard', name: 'Dashboard', note: 'Dashboard publik dan internal', lihat: true, buat: true, ubah: true, hapus: true },
+    { key: 'katalog', name: 'Dashboard', note: 'Akses melihat katalog dashboard', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'user', name: 'Kelola Pengguna', note: 'Akun pengguna dan undangan', lihat: true, buat: true, ubah: true, hapus: true },
+    { key: 'kategori', name: 'Kelola Kategori', note: 'Kategori dan pengelompokan dashboard', lihat: true, buat: true, ubah: true, hapus: true },
+    { key: 'dashboard', name: 'Kelola Dashboard', note: 'Dashboard publik dan internal', lihat: true, buat: true, ubah: true, hapus: true },
     { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'user', name: 'User/Admin', note: 'Akun pengguna dan undangan', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan ekspor log', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
-  ],
-  superadmin: [
-    { key: 'dashboard', name: 'Dashboard', note: 'Dashboard publik dan internal', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'user', name: 'User/Admin', note: 'Akun pengguna dan undangan', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan ekspor log', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan monitoring log', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
   ],
   user: [
-    { key: 'dashboard', name: 'Dashboard', note: 'Dashboard publik dan internal', lihat: true, buat: false, ubah: false, hapus: false },
+    { key: 'katalog', name: 'Dashboard', note: 'Akses melihat katalog dashboard', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'user', name: 'Kelola Pengguna', note: 'Akun pengguna dan undangan', lihat: false, buat: false, ubah: false, hapus: false },
+    { key: 'kategori', name: 'Kelola Kategori', note: 'Kategori dan pengelompokan dashboard', lihat: false, buat: false, ubah: false, hapus: false },
+    { key: 'dashboard', name: 'Kelola Dashboard', note: 'Dashboard publik dan internal', lihat: false, buat: false, ubah: false, hapus: false },
     { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: false, buat: false, ubah: false, hapus: false },
-    { key: 'user', name: 'User/Admin', note: 'Akun pengguna dan undangan', lihat: false, buat: false, ubah: false, hapus: false },
-    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false },
-    { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan ekspor log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan monitoring log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
   ],
 }
 
 // Initial permissions per role
 const rolePermissions = ref<Record<string, ModulePermission[]>>({
   admin: JSON.parse(JSON.stringify(defaultRolePermissionsTemplate.admin)),
-  superadmin: JSON.parse(JSON.stringify(defaultRolePermissionsTemplate.superadmin)),
   user: JSON.parse(JSON.stringify(defaultRolePermissionsTemplate.user)),
 })
 
 // Unchecked / default blank permissions for when no user is selected
 const blankPermissions: ModulePermission[] = [
-  { key: 'dashboard', name: 'Dashboard', note: 'Dashboard publik dan internal', lihat: false, buat: false, ubah: false, hapus: false },
+  { key: 'katalog', name: 'Dashboard', note: 'Akses melihat katalog dashboard', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+  { key: 'user', name: 'Kelola Pengguna', note: 'Akun pengguna dan undangan', lihat: false, buat: false, ubah: false, hapus: false },
+  { key: 'kategori', name: 'Kelola Kategori', note: 'Kategori dan pengelompokan dashboard', lihat: false, buat: false, ubah: false, hapus: false },
+  { key: 'dashboard', name: 'Kelola Dashboard', note: 'Dashboard publik dan internal', lihat: false, buat: false, ubah: false, hapus: false },
   { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: false, buat: false, ubah: false, hapus: false },
-  { key: 'user', name: 'User/Admin', note: 'Akun pengguna dan undangan', lihat: false, buat: false, ubah: false, hapus: false },
-  { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false },
-  { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan ekspor log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+  { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+  { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan monitoring log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
 ]
 
 // Explicit per-user permission overrides (only populated for customized users)
@@ -163,25 +160,77 @@ watch([selectedUserId, basis], () => {
   syncActiveUserMatrix()
 })
 
+function mergeWithTemplate(savedList: ModulePermission[] | undefined, template: ModulePermission[]): ModulePermission[] {
+  if (!Array.isArray(savedList)) {
+    return JSON.parse(JSON.stringify(template))
+  }
+  return template.map((tpl) => {
+    const found = savedList.find((item) => item.key === tpl.key)
+    if (!found) return { ...tpl }
+    return {
+      ...found,
+      ...tpl,
+      lihat: Boolean(found.lihat),
+      buat: tpl.hasBuat === false ? false : Boolean(found.buat),
+      ubah: tpl.hasUbah === false ? false : Boolean(found.ubah),
+      hapus: tpl.hasHapus === false ? false : Boolean(found.hapus),
+    }
+  })
+}
+
 onMounted(async () => {
-  // 1. Load persisted permission matrices FIRST before initializing user UI state
+  // 1. Load dynamic roles from backend (excluding superadmin)
+  try {
+    const backendRoles = await userService.getRoles().catch(() => [])
+    const filteredRoles = backendRoles
+      .map((r) => ({
+        id: String(r.name || '').toLowerCase().trim(),
+        name: String(r.name || '').trim(),
+      }))
+      .filter((r) => r.id && !r.id.includes('super'))
+      .map((r) => ({
+        id: r.id,
+        name: r.name.charAt(0).toUpperCase() + r.name.slice(1),
+      }))
+    if (filteredRoles.length > 0) {
+      roles.value = filteredRoles
+      if (!roles.value.some((r) => r.id === selectedRoleId.value)) {
+        selectedRoleId.value = roles.value[0].id
+      }
+    }
+  } catch {
+    // keep default roles fallback
+  }
+
+  // 2. Load persisted permission matrices FIRST before initializing user UI state
   try {
     const prefs = await preferenceService.getAll().catch(() => [])
     const saved = prefs.find((p) => p.key === 'role_permissions')
     if (saved && saved.value) {
       const parsed = typeof saved.value === 'string' ? JSON.parse(saved.value) : saved.value
       if (parsed.rolePermissions) {
-        rolePermissions.value = { ...rolePermissions.value, ...parsed.rolePermissions }
+        const nextRolePerms: Record<string, ModulePermission[]> = {}
+        for (const roleItem of roles.value) {
+          const tpl = defaultRolePermissionsTemplate[roleItem.id] || defaultRolePermissionsTemplate.user
+          nextRolePerms[roleItem.id] = mergeWithTemplate(parsed.rolePermissions[roleItem.id], tpl)
+        }
+        rolePermissions.value = nextRolePerms
       }
       if (parsed.userPermissions && typeof parsed.userPermissions === 'object') {
-        userPermissions.value = { ...parsed.userPermissions }
+        const mergedUsers: Record<number, ModulePermission[]> = {}
+        for (const [uid, list] of Object.entries(parsed.userPermissions)) {
+          if (Array.isArray(list)) {
+            mergedUsers[Number(uid)] = mergeWithTemplate(list as ModulePermission[], blankPermissions)
+          }
+        }
+        userPermissions.value = mergedUsers
       }
     }
   } catch (err) {
     console.warn('Gagal memuat pengaturan izin dari preferensi:', err)
   }
 
-  // 2. Load real registered users from backend API (exclude unactivated invitations)
+  // 3. Load real registered users from backend API (exclude unactivated invitations & superadmins)
   try {
     const list = await userService.getUsers()
     if (Array.isArray(list)) {
@@ -204,6 +253,7 @@ onMounted(async () => {
             roles: rolesList,
           }
         })
+        .filter((u) => !u.roles.includes('superadmin'))
     }
   } catch (err) {
     console.warn('Gagal memuat pengguna di RolesManagementView:', err)
@@ -213,7 +263,7 @@ onMounted(async () => {
   syncActiveUserMatrix()
 })
 
-const selectedRole = computed(() => roles.find((r) => r.id === selectedRoleId.value))
+const selectedRole = computed(() => roles.value.find((r) => r.id === selectedRoleId.value))
 const selectedUser = computed(() => users.value.find((u) => u.id === selectedUserId.value))
 
 const currentMatrix = computed(() => {
@@ -347,6 +397,9 @@ async function handleSave() {
 
 function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'ubah' | 'hapus') {
   if (basis.value === 'user' && !selectedUserId.value) return
+  if (field === 'buat' && item.hasBuat === false) return
+  if (field === 'ubah' && item.hasUbah === false) return
+  if (field === 'hapus' && item.hasHapus === false) return
   item[field] = !item[field]
 
   if (basis.value === 'user' && selectedUser.value) {

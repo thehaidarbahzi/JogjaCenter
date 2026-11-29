@@ -34,6 +34,7 @@ const {
   canManagePreferences,
   canManageRoles,
   canViewLogs,
+  canViewDashboardCatalog,
   canViewAdministration,
   syncUserFromStorage,
   clearAuth,
@@ -50,11 +51,11 @@ watch(
 
 const isUserMenuOpen = ref(false)
 
-// Top navigation items (Menu Utama - visible to all: Guests, Users, Admins, Superadmins)
-const generalNav = [
-  { name: 'Homepage', icon: Home, path: '/' },
-  { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-]
+// Top navigation items (Menu Utama)
+const visibleGeneralNav = computed(() => [
+  { name: 'Homepage', icon: Home, path: '/', allowed: true },
+  { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard', allowed: canViewDashboardCatalog.value },
+].filter((item) => item.allowed))
 
 // Administrasi group filtered dynamically by effective permissions from role_permissions matrix
 const visibleAdminNav = computed(() => {
@@ -109,7 +110,7 @@ async function handleLogout() {
 
 <template>
   <div
-    class="min-h-screen flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans transition-colors"
+    class="h-screen overflow-hidden flex flex-col bg-[#f8fafc] text-slate-800 antialiased font-sans transition-colors"
     :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
   >
     <!-- Topbar -->
@@ -216,7 +217,7 @@ async function handleLogout() {
     <div class="flex-1 flex overflow-hidden">
       <!-- Admin Sidebar -->
       <aside
-        class="w-[240px] border-r border-[#e2e8f0] flex flex-col shrink-0 p-[12px] gap-[4px] select-none transition-colors"
+        class="w-[240px] border-r border-[#e2e8f0] flex flex-col shrink-0 p-[12px] gap-[4px] select-none transition-colors overflow-y-auto"
         :style="{ backgroundColor: preferencesStore.warna.bgColor || '#ffffff' }"
       >
         <!-- Back Section -->
@@ -236,7 +237,7 @@ async function handleLogout() {
         <!-- Group 1: Umum (Homepage & Dashboard) -->
         <div class="flex flex-col gap-[4px] items-start w-full">
           <router-link
-            v-for="item in generalNav"
+            v-for="item in visibleGeneralNav"
             :key="item.path"
             :to="item.path"
             :class="[
@@ -301,7 +302,7 @@ async function handleLogout() {
 
       <!-- Content View Container -->
       <main
-        class="flex-1 overflow-y-auto p-[24px] sm:p-[32px] transition-colors"
+        class="admin-theme-cards flex-1 overflow-y-auto p-[24px] sm:p-[32px] transition-colors"
         :style="{ backgroundColor: preferencesStore.warna.bgColor || '#f8fafc' }"
       >
         <router-view />

@@ -49,9 +49,9 @@ export const menuService = {
         return response.data
     },
 
-    async delete(id: number | string): Promise<{ message: string }> {
+    async delete(id: number | string, force = false): Promise<{ message: string }> {
         const response = await apiClient.delete<{ message: string }>('/app/dashboard/menu', {
-            data: { id: String(id) },
+            data: { id: String(id), force },
         })
         return response.data
     },

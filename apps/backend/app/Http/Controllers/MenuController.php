@@ -111,6 +111,7 @@ class MenuController extends Controller
     {
         $validation = $request->validate([
             "id" => ["required"],
+            "force" => ["sometimes", "boolean"],
         ]);
 
         $menu = Menu::find((int) $validation["id"]);
@@ -122,9 +123,16 @@ class MenuController extends Controller
             );
         }
 
-        if ($menu->contents()->exists()) {
+        $dashboardCount = $menu->contents()->count();
+        $force = $request->boolean("force");
+
+        if ($dashboardCount > 0 && !$force) {
             return response()->json(
-                ["message" => "Kategori tidak dapat dihapus karena masih memiliki dashboard terkait."],
+                [
+                    "message" => "Kategori \"{$menu->name}\" masih memiliki {$dashboardCount} dashboard terkait.",
+                    "requires_confirmation" => true,
+                    "dashboard_count" => $dashboardCount,
+                ],
                 Response::HTTP_UNPROCESSABLE_ENTITY,
             );
         }
@@ -132,7 +140,12 @@ class MenuController extends Controller
         $oldAttributes = $menu->toArray();
         $menuName = $menu->name;
 
-        $menu->delete();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($menu, $dashboardCount) {
+            if ($dashboardCount > 0) {
+                $menu->contents()->delete();
+            }
+            $menu->delete();
+        });
 
         try {
             activity("kategori")
@@ -142,6 +155,7 @@ class MenuController extends Controller
                     "ip" => $request->ip(),
                     "device" => $request->userAgent() ?? "Web Browser",
                     "old" => $oldAttributes,
+                    "deleted_dashboards" => $dashboardCount,
                 ])
                 ->log("Menghapus kategori: " . $menuName);
         } catch (\Throwable $e) {

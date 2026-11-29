@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import {
   ChevronLeft,
   ChevronRight,
@@ -191,6 +191,30 @@ watch(searchQuery, () => {
     currentPage.value = 1
     fetchLogs()
   }, 300)
+})
+
+const paginationItems = computed<Array<number | 'ellipsis'>>(() => {
+  const total = totalPages.value
+  const current = currentPage.value
+  if (total <= 7) {
+    return Array.from({ length: total }, (_, i) => i + 1)
+  }
+
+  const items: Array<number | 'ellipsis'> = [1]
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+
+  if (start > 2) {
+    items.push('ellipsis')
+  }
+  for (let p = start; p <= end; p++) {
+    items.push(p)
+  }
+  if (end < total - 1) {
+    items.push('ellipsis')
+  }
+  items.push(total)
+  return items
 })
 
 function goToPage(page: number) {
@@ -404,38 +428,49 @@ function closeDetail() {
         </div>
 
         <!-- Pagination Footer -->
-        <div class="border-t border-[#e2e8f0] px-[16px] py-[12px] flex items-center justify-between text-[12px] text-[#64748b]">
+        <div class="border-t border-[#e2e8f0] px-[16px] py-[12px] flex flex-wrap items-center justify-between gap-3 text-[12px] text-[#64748b]">
           <span>Menampilkan {{ logs.length ? `${(currentPage - 1) * perPage + 1}–${(currentPage - 1) * perPage + logs.length}` : '0' }} dari {{ totalItems }} aktivitas</span>
-          <div class="flex items-center gap-[8px]">
+          <div class="flex items-center gap-[6px]">
             <button
                 type="button"
                 :disabled="currentPage <= 1"
                 @click="goToPage(currentPage - 1)"
-                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#64748b] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                aria-label="Halaman sebelumnya"
+                class="h-[32px] px-2.5 rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center gap-1 text-[#475569] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
             >
-              <ChevronLeft class="size-[16px]" />
+              <ChevronLeft class="size-[15px]" />
+              <span class="hidden sm:inline">Prev</span>
             </button>
-            <button
-                v-for="page in totalPages"
-                :key="page"
-                type="button"
-                @click="goToPage(page)"
-                :class="[
-                  'size-[32px] rounded-[8px] border flex items-center justify-center text-[12px] cursor-pointer transition',
-                  page === currentPage
-                    ? 'bg-[#2952cc] border-[#2952cc] text-white'
-                    : 'bg-white border-[#e2e8f0] text-[#475569] hover:bg-slate-50',
-                ]"
-            >
-              {{ page }}
-            </button>
+            <template v-for="(item, idx) in paginationItems" :key="`${item}-${idx}`">
+              <span
+                  v-if="item === 'ellipsis'"
+                  class="min-w-[28px] h-[32px] flex items-center justify-center text-[#94a3b8] select-none"
+              >
+                ...
+              </span>
+              <button
+                  v-else
+                  type="button"
+                  @click="goToPage(item)"
+                  :class="[
+                    'min-w-[32px] h-[32px] px-2 rounded-[8px] border flex items-center justify-center text-[12px] font-medium cursor-pointer transition',
+                    item === currentPage
+                      ? 'bg-[#2952cc] border-[#2952cc] text-white'
+                      : 'bg-white border-[#e2e8f0] text-[#475569] hover:bg-slate-50',
+                  ]"
+              >
+                {{ item }}
+              </button>
+            </template>
             <button
                 type="button"
                 :disabled="currentPage >= totalPages"
                 @click="goToPage(currentPage + 1)"
-                class="size-[32px] rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center text-[#475569] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                aria-label="Halaman berikutnya"
+                class="h-[32px] px-2.5 rounded-[8px] border border-[#e2e8f0] bg-white flex items-center justify-center gap-1 text-[#475569] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition"
             >
-              <ChevronRight class="size-[16px]" />
+              <span class="hidden sm:inline">Next</span>
+              <ChevronRight class="size-[15px]" />
             </button>
           </div>
         </div>

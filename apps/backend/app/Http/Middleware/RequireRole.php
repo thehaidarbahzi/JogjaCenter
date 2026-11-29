@@ -14,21 +14,27 @@ class RequireRole
      */
     protected static array $defaultRolePermissions = [
         'superadmin' => [
+            'katalog' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'dashboard' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
+            'kategori' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'superset' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'user' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
-            'preferensi' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
+            'preferensi' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'log' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
         ],
         'admin' => [
+            'katalog' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'dashboard' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
+            'kategori' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'superset' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'user' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
-            'preferensi' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
+            'preferensi' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'log' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
         ],
         'user' => [
+            'katalog' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'dashboard' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
+            'kategori' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'superset' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'user' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'preferensi' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
@@ -113,7 +119,10 @@ class RequireRole
         if (str_contains($uri, 'dashboard/logs')) {
             return 'log';
         }
-        if (str_contains($uri, 'dashboard/menu') || str_contains($uri, 'dashboard/content')) {
+        if (str_contains($uri, 'dashboard/menu')) {
+            return 'kategori';
+        }
+        if (str_contains($uri, 'dashboard/content')) {
             return 'dashboard';
         }
         if (str_contains($uri, 'superset')) {
@@ -263,17 +272,25 @@ class RequireRole
 
         $effective = self::getEffectivePermissions($user);
         $dashPerms = $effective['dashboard'] ?? [];
+        $katPerms = $effective['kategori'] ?? [];
 
         if (in_array('admin', $roleNames, true)) {
             return !empty($dashPerms['lihat'])
                 || !empty($dashPerms['buat'])
                 || !empty($dashPerms['ubah'])
-                || !empty($dashPerms['hapus']);
+                || !empty($dashPerms['hapus'])
+                || !empty($katPerms['lihat'])
+                || !empty($katPerms['buat'])
+                || !empty($katPerms['ubah'])
+                || !empty($katPerms['hapus']);
         }
 
         return !empty($dashPerms['buat'])
             || !empty($dashPerms['ubah'])
-            || !empty($dashPerms['hapus']);
+            || !empty($dashPerms['hapus'])
+            || !empty($katPerms['buat'])
+            || !empty($katPerms['ubah'])
+            || !empty($katPerms['hapus']);
     }
 
     /**
@@ -283,9 +300,11 @@ class RequireRole
     {
         $effective = self::getEffectivePermissions($user);
 
-        // Upsert / upload preference writes via POST may be used by editors with preferensi.ubah
-        if ($module === 'preferensi' && $action === 'buat') {
-            return !empty($effective['preferensi']['buat']) || !empty($effective['preferensi']['ubah']);
+        // Preferensi uses a single Active/Inactive toggle ('lihat') governing view and save actions
+        if ($module === 'preferensi') {
+            return !empty($effective['preferensi']['lihat'])
+                || !empty($effective['preferensi']['ubah'])
+                || !empty($effective['preferensi']['buat']);
         }
 
         if (isset($effective[$module][$action])) {

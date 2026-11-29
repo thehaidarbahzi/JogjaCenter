@@ -86,6 +86,25 @@ function applySuggestedPrimary(colorHex: string) {
   markDirty()
 }
 
+function normalizeHexForPicker(val: string, fallback: string): string {
+  return /^#[0-9A-Fa-f]{6}$/.test(val) ? val.toLowerCase() : fallback
+}
+
+function openColorPicker(event: MouseEvent) {
+  const container = event.currentTarget as HTMLElement | null
+  const input = container?.querySelector('input[type="color"]') as HTMLInputElement | null
+  if (!input) return
+  if (typeof input.showPicker === 'function') {
+    try {
+      input.showPicker()
+      return
+    } catch {
+      // Fallback to click() when showPicker is blocked
+    }
+  }
+  input.click()
+}
+
 const colorHexValid = computed(() => {
   const hexRegex = /^#([0-9A-Fa-f]{6})$/
   return (
@@ -875,24 +894,26 @@ async function handleSave() {
         <div class="space-y-4">
           <!-- Primer -->
           <div class="flex items-center gap-[16px]">
-            <div
+            <label
+              @click="openColorPicker"
               :class="[
-                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative cursor-pointer',
                 !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.primary) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
               ]"
             >
               <div
-                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                class="size-[36px] rounded-[8px] border border-black/5 pointer-events-none"
                 :style="{ backgroundColor: warnaForm.primary }"
-              >
-                <input
-                  v-model="warnaForm.primary"
-                  @input="markDirty"
-                  type="color"
-                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
-                />
-              </div>
-            </div>
+              />
+              <input
+                :value="normalizeHexForPicker(warnaForm.primary, '#0f2260')"
+                @input="warnaForm.primary = ($event.target as HTMLInputElement).value; markDirty()"
+                @click.stop
+                type="color"
+                aria-label="Pilih warna primer"
+                class="opacity-0 absolute inset-0 size-full cursor-pointer"
+              />
+            </label>
             <div class="flex-1 flex flex-col gap-[4px] min-w-0">
               <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna primer</label>
               <input
@@ -922,24 +943,26 @@ async function handleSave() {
 
           <!-- Sekunder -->
           <div class="flex items-center gap-[16px]">
-            <div
+            <label
+              @click="openColorPicker"
               :class="[
-                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative cursor-pointer',
                 !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.secondary) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
               ]"
             >
               <div
-                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                class="size-[36px] rounded-[8px] border border-black/5 pointer-events-none"
                 :style="{ backgroundColor: warnaForm.secondary }"
-              >
-                <input
-                  v-model="warnaForm.secondary"
-                  @input="markDirty"
-                  type="color"
-                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
-                />
-              </div>
-            </div>
+              />
+              <input
+                :value="normalizeHexForPicker(warnaForm.secondary, '#2952cc')"
+                @input="warnaForm.secondary = ($event.target as HTMLInputElement).value; markDirty()"
+                @click.stop
+                type="color"
+                aria-label="Pilih warna sekunder"
+                class="opacity-0 absolute inset-0 size-full cursor-pointer"
+              />
+            </label>
             <div class="flex-1 flex flex-col gap-[4px] min-w-0">
               <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna sekunder</label>
               <input
@@ -969,24 +992,26 @@ async function handleSave() {
 
           <!-- Warna Teks -->
           <div class="flex items-center gap-[16px]">
-            <div
+            <label
+              @click="openColorPicker"
               :class="[
-                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative cursor-pointer',
                 !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.textColor) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
               ]"
             >
               <div
-                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                class="size-[36px] rounded-[8px] border border-black/5 pointer-events-none"
                 :style="{ backgroundColor: warnaForm.textColor }"
-              >
-                <input
-                  v-model="warnaForm.textColor"
-                  @input="markDirty"
-                  type="color"
-                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
-                />
-              </div>
-            </div>
+              />
+              <input
+                :value="normalizeHexForPicker(warnaForm.textColor, '#0f172a')"
+                @input="warnaForm.textColor = ($event.target as HTMLInputElement).value; markDirty()"
+                @click.stop
+                type="color"
+                aria-label="Pilih warna teks"
+                class="opacity-0 absolute inset-0 size-full cursor-pointer"
+              />
+            </label>
             <div class="flex-1 flex flex-col gap-[4px] min-w-0">
               <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna teks</label>
               <input
@@ -1016,24 +1041,26 @@ async function handleSave() {
 
           <!-- Background -->
           <div class="flex items-center gap-[16px]">
-            <div
+            <label
+              @click="openColorPicker"
               :class="[
-                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative',
+                'size-[56px] shrink-0 rounded-[8px] bg-[#f8fafc] border flex items-center justify-center relative cursor-pointer',
                 !/^#([0-9A-Fa-f]{6})$/.test(warnaForm.bgColor) ? 'border-[#d33027]' : 'border-[#e2e8f0]',
               ]"
             >
               <div
-                class="size-[36px] rounded-[8px] relative overflow-hidden cursor-pointer border border-black/5"
+                class="size-[36px] rounded-[8px] border border-black/5 pointer-events-none"
                 :style="{ backgroundColor: warnaForm.bgColor }"
-              >
-                <input
-                  v-model="warnaForm.bgColor"
-                  @input="markDirty"
-                  type="color"
-                  class="opacity-0 absolute inset-0 size-full cursor-pointer"
-                />
-              </div>
-            </div>
+              />
+              <input
+                :value="normalizeHexForPicker(warnaForm.bgColor, '#f8fafc')"
+                @input="warnaForm.bgColor = ($event.target as HTMLInputElement).value; markDirty()"
+                @click.stop
+                type="color"
+                aria-label="Pilih warna background"
+                class="opacity-0 absolute inset-0 size-full cursor-pointer"
+              />
+            </label>
             <div class="flex-1 flex flex-col gap-[4px] min-w-0">
               <label class="block text-[14px] font-medium text-slate-900 leading-[20px]">Warna background</label>
               <input
@@ -1694,7 +1721,7 @@ async function handleSave() {
 
       <div class="flex items-center gap-3 justify-end">
         <button
-          v-if="hasPermission('preferensi', 'ubah') || hasPermission('preferensi', 'buat')"
+          v-if="hasPermission('preferensi', 'lihat')"
           type="button"
           @click="handleResetCurrentTab"
           class="w-[144px] h-[48px] rounded-[8px] bg-[#183278] hover:bg-[#0f2260] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center shadow-xs"
@@ -1709,7 +1736,7 @@ async function handleSave() {
           Batal
         </button>
         <button
-          v-if="hasPermission('preferensi', 'ubah') || hasPermission('preferensi', 'buat')"
+          v-if="hasPermission('preferensi', 'lihat')"
           type="button"
           @click="handleSave"
           :disabled="isSaving || isUploadingAny || (!colorHexValid && activeTab === 'warna')"

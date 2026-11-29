@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import { authService, type EffectivePermissions } from '@/services/authService'
 
 export type UserRole = 'Superadmin' | 'Admin' | 'User'
-export type ModuleKey = 'dashboard' | 'superset' | 'user' | 'preferensi' | 'log'
+export type ModuleKey = 'katalog' | 'dashboard' | 'kategori' | 'superset' | 'user' | 'preferensi' | 'log'
 export type PermissionAction = 'lihat' | 'buat' | 'ubah' | 'hapus'
 
 export interface AuthUser {
@@ -60,21 +60,27 @@ function ensureAuthListeners() {
 
 const defaultPermissionsByRole: Record<UserRole, EffectivePermissions> = {
   Superadmin: {
+    katalog: { lihat: true, buat: false, ubah: false, hapus: false },
     dashboard: { lihat: true, buat: true, ubah: true, hapus: true },
+    kategori: { lihat: true, buat: true, ubah: true, hapus: true },
     superset: { lihat: true, buat: true, ubah: true, hapus: true },
     user: { lihat: true, buat: true, ubah: true, hapus: true },
-    preferensi: { lihat: true, buat: true, ubah: true, hapus: true },
+    preferensi: { lihat: true, buat: false, ubah: false, hapus: false },
     log: { lihat: true, buat: false, ubah: false, hapus: false },
   },
   Admin: {
+    katalog: { lihat: true, buat: false, ubah: false, hapus: false },
     dashboard: { lihat: true, buat: true, ubah: true, hapus: true },
+    kategori: { lihat: true, buat: true, ubah: true, hapus: true },
     superset: { lihat: true, buat: true, ubah: true, hapus: true },
     user: { lihat: true, buat: true, ubah: true, hapus: true },
-    preferensi: { lihat: true, buat: true, ubah: true, hapus: true },
+    preferensi: { lihat: true, buat: false, ubah: false, hapus: false },
     log: { lihat: true, buat: false, ubah: false, hapus: false },
   },
   User: {
+    katalog: { lihat: true, buat: false, ubah: false, hapus: false },
     dashboard: { lihat: true, buat: false, ubah: false, hapus: false },
+    kategori: { lihat: false, buat: false, ubah: false, hapus: false },
     superset: { lihat: false, buat: false, ubah: false, hapus: false },
     user: { lihat: false, buat: false, ubah: false, hapus: false },
     preferensi: { lihat: false, buat: false, ubah: false, hapus: false },
@@ -209,7 +215,9 @@ export function useAuth() {
 
     // Aggregate defaults across all attached roles (logical OR)
     const roleDefaults: EffectivePermissions = {
+      katalog: { lihat: false, buat: false, ubah: false, hapus: false },
       dashboard: { lihat: false, buat: false, ubah: false, hapus: false },
+      kategori: { lihat: false, buat: false, ubah: false, hapus: false },
       superset: { lihat: false, buat: false, ubah: false, hapus: false },
       user: { lihat: false, buat: false, ubah: false, hapus: false },
       preferensi: { lihat: false, buat: false, ubah: false, hapus: false },
@@ -247,27 +255,32 @@ export function useAuth() {
   const hasDashboardWrite = computed(
     () => hasPermission('dashboard', 'buat') || hasPermission('dashboard', 'ubah') || hasPermission('dashboard', 'hapus')
   )
+  const hasKategoriWrite = computed(
+    () => hasPermission('kategori', 'buat') || hasPermission('kategori', 'ubah') || hasPermission('kategori', 'hapus')
+  )
 
   // Dynamic module permissions backed by role_permissions matrix
   const canManageUsers = computed(() => hasPermission('user', 'lihat'))
   const canManageRoles = computed(() => isSuperadmin.value)
   const canManagePreferences = computed(() => hasPermission('preferensi', 'lihat'))
 
-  // Dashboard/Category admin views: Admin/Superadmin use dashboard.lihat; User role needs a write grant
+  // Category admin views: governed by 'kategori' module permissions
   const canViewParents = computed(() =>
-    isSuperadmin.value || isAdmin.value ? hasPermission('dashboard', 'lihat') : hasDashboardWrite.value
+    isSuperadmin.value || isAdmin.value ? hasPermission('kategori', 'lihat') : hasKategoriWrite.value
   )
-  const canCreateParent = computed(() => hasPermission('dashboard', 'buat'))
-  const canEditParent = computed(() => hasPermission('dashboard', 'ubah'))
-  const canDeleteParent = computed(() => hasPermission('dashboard', 'hapus'))
+  const canCreateParent = computed(() => hasPermission('kategori', 'buat'))
+  const canEditParent = computed(() => hasPermission('kategori', 'ubah'))
+  const canDeleteParent = computed(() => hasPermission('kategori', 'hapus'))
   const canManageDashboards = computed(() =>
     isSuperadmin.value || isAdmin.value ? hasPermission('dashboard', 'lihat') : hasDashboardWrite.value
   )
   const canViewLogs = computed(() => hasPermission('log', 'lihat'))
   const canManageSuperset = computed(() => hasPermission('superset', 'lihat'))
 
-  // Public/all users
-  const canViewDashboardCatalog = computed(() => true)
+  // Dashboard catalog visibility (unauthenticated guests can view public catalog; logged-in users follow 'katalog.lihat')
+  const canViewDashboardCatalog = computed(() =>
+    !isAuthenticated.value ? true : hasPermission('katalog', 'lihat')
+  )
 
   // Administration section in sidebar: visible whenever user has access to at least one admin module
   const canViewAdministration = computed(

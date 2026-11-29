@@ -242,4 +242,22 @@ class SecurityHardeningTest extends TestCase
             ->assertStatus(200);
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
+
+    public function test_authenticated_users_cannot_delete_their_own_account(): void
+    {
+        $superadmin = $this->createUserWithRole('superadmin', 'selfboss@example.com', 'selfboss');
+        $admin = $this->createUserWithRole('admin', 'selfadmin@example.com', 'selfadmin');
+
+        Sanctum::actingAs($superadmin);
+        $this->deleteJson("/api/app/user/{$superadmin->id}")
+            ->assertStatus(403)
+            ->assertJsonFragment(['message' => 'Forbidden: Anda tidak dapat menghapus akun Anda sendiri.']);
+        $this->assertDatabaseHas('users', ['id' => $superadmin->id, 'deleted_at' => null]);
+
+        Sanctum::actingAs($admin);
+        $this->deleteJson("/api/app/user/{$admin->id}")
+            ->assertStatus(403)
+            ->assertJsonFragment(['message' => 'Forbidden: Anda tidak dapat menghapus akun Anda sendiri.']);
+        $this->assertDatabaseHas('users', ['id' => $admin->id, 'deleted_at' => null]);
+    }
 }

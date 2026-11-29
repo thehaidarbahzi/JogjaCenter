@@ -25,6 +25,7 @@ export interface CategoryItem {
   name: string
   description: string
   publication: 'Public' | 'Private' | 'Draft'
+  dashboardCount: number
   createdAt: string
   updatedAt: string
 }
@@ -34,7 +35,7 @@ const isLoading = ref(false)
 
 // Delete confirmation modal & feedback state
 const isDeleteModalOpen = ref(false)
-const categoryToDelete = ref<{ id: number; name: string } | null>(null)
+const categoryToDelete = ref<{ id: number; name: string; dashboardCount: number } | null>(null)
 const isDeleting = ref(false)
 const actionFeedback = ref('')
 const actionStatus = ref<'success' | 'error'>('error')
@@ -60,6 +61,7 @@ function mapApiToCategory(item: MenuItem): CategoryItem {
     name: item.name,
     description: item.description,
     publication: item.visibility === 'public' ? 'Public' : item.visibility === 'private' ? 'Private' : 'Draft',
+    dashboardCount: Array.isArray(item.contents) ? item.contents.length : 0,
     createdAt: formatDate(item.created_at),
     updatedAt: formatDate(item.updated_at),
   }
@@ -136,8 +138,8 @@ function handleGoToEdit(id: number) {
   router.push(`/admin/parents/${id}/edit`)
 }
 
-function handleDeleteCategory(id: number, name: string) {
-  categoryToDelete.value = { id, name }
+function handleDeleteCategory(id: number, name: string, dashboardCount = 0) {
+  categoryToDelete.value = { id, name, dashboardCount }
   isDeleteModalOpen.value = true
 }
 
@@ -145,23 +147,38 @@ async function confirmDeleteCategory() {
   if (!categoryToDelete.value) return
   isDeleting.value = true
   actionFeedback.value = ''
-  const id = categoryToDelete.value.id
+  const { id, dashboardCount } = categoryToDelete.value
+  const shouldForce = dashboardCount > 0
+  let keepModalOpen = false
   try {
-    await menuService.delete(id)
+    await menuService.delete(id, shouldForce)
     categories.value = categories.value.filter((p) => p.id !== id)
     actionStatus.value = 'success'
-    actionFeedback.value = 'Kategori berhasil dihapus.'
+    actionFeedback.value = shouldForce
+      ? `Kategori beserta ${dashboardCount} dashboard terkait berhasil dihapus.`
+      : 'Kategori berhasil dihapus.'
     setTimeout(() => { actionFeedback.value = '' }, 3500)
   } catch (err: any) {
+    const resData = err?.response?.data
+    if (resData?.requires_confirmation && typeof resData.dashboard_count === 'number') {
+      categoryToDelete.value = {
+        ...categoryToDelete.value,
+        dashboardCount: resData.dashboard_count,
+      }
+      keepModalOpen = true
+      return
+    }
     console.warn('Backend delete failed:', err)
     actionStatus.value = 'error'
     actionFeedback.value =
-      err?.response?.data?.message || 'Gagal menghapus kategori. Pastikan tidak ada dashboard terkait.'
+      resData?.message || 'Gagal menghapus kategori.'
     setTimeout(() => { actionFeedback.value = '' }, 4500)
   } finally {
     isDeleting.value = false
-    isDeleteModalOpen.value = false
-    categoryToDelete.value = null
+    if (!keepModalOpen) {
+      isDeleteModalOpen.value = false
+      categoryToDelete.value = null
+    }
   }
 }
 </script>
@@ -375,7 +392,7 @@ async function confirmDeleteCategory() {
                 <button
                   v-if="canDeleteParent"
                   type="button"
-                  @click="handleDeleteCategory(cat.id, cat.name)"
+                  @click="handleDeleteCategory(cat.id, cat.name, cat.dashboardCount)"
                   class="border border-[#e2e8f0] flex items-center justify-center rounded-[8px] size-[34px] text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] transition cursor-pointer"
                   title="Delete"
                 >
@@ -437,8 +454,12 @@ async function confirmDeleteCategory() {
     <ConfirmDeleteModal
       :is-open="isDeleteModalOpen"
       :is-loading="isDeleting"
-      title="Hapus Kategori?"
-      message="Apakah Anda yakin ingin menghapus kategori ini?"
+      :title="categoryToDelete?.dashboardCount ? 'Hapus Kategori & Dashboard?' : 'Hapus Kategori?'"
+      :message="
+        categoryToDelete?.dashboardCount
+          ? `Peringatan: Kategori &quot;${categoryToDelete.name}&quot; masih memiliki ${categoryToDelete.dashboardCount} dashboard di dalamnya. Jika Anda tetap melanjutkan, seluruh dashboard tersebut juga akan ikut terhapus.`
+          : `Apakah Anda yakin ingin menghapus kategori &quot;${categoryToDelete?.name || ''}&quot;?`
+      "
       @confirm="confirmDeleteCategory"
       @cancel="isDeleteModalOpen = false"
     />

@@ -237,6 +237,14 @@ router.beforeEach(async (to, _from, next) => {
     }
 
     // 3. Superadmin always has full access; all other roles follow dynamic RBAC permissions
+    if (token && to.path.startsWith('/dashboard')) {
+        await refreshAuthPermissions()
+        const { canViewDashboardCatalog } = useAuth()
+        if (!canViewDashboardCatalog.value) {
+            return next('/')
+        }
+    }
+
     if (isAdminRoute) {
         await refreshAuthPermissions()
         const { isSuperadmin, canViewAdministration, canManageRoles, hasPermission } = useAuth()
@@ -266,7 +274,16 @@ router.beforeEach(async (to, _from, next) => {
             if (!hasPermission('preferensi', 'lihat')) {
                 return next('/dashboard')
             }
-        } else if (to.path.startsWith('/admin/parents') || to.path.startsWith('/admin/dashboards')) {
+        } else if (to.path.startsWith('/admin/parents')) {
+            const action = to.path.includes('/create')
+                ? 'buat'
+                : to.path.includes('/edit')
+                    ? 'ubah'
+                    : 'lihat'
+            if (!hasPermission('kategori', action)) {
+                return next('/dashboard')
+            }
+        } else if (to.path.startsWith('/admin/dashboards')) {
             const action = to.path.includes('/create')
                 ? 'buat'
                 : to.path.includes('/edit')

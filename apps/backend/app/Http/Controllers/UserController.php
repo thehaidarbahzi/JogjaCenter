@@ -210,6 +210,13 @@ class UserController extends Controller
             );
         }
 
+        if ($request->user() && (int) $request->user()->id === (int) $user->id) {
+            return response()->json(
+                ["message" => "Forbidden: Anda tidak dapat menghapus akun Anda sendiri."],
+                Response::HTTP_FORBIDDEN,
+            );
+        }
+
         $actorIsSuperadmin = $this->isActorSuperadmin($request);
         $targetIsSuperadmin = $user->roles->contains(fn($r) => strtolower(trim($r->name)) === "superadmin");
 

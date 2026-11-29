@@ -117,28 +117,32 @@ class RbacMatrixTest extends TestCase
         $this->getJson('/api/app/dashboard/logs')->assertStatus(403);
         $this->postJson('/api/app/dashboard/menu', [])->assertStatus(403);
 
-        // Role override denies admin dashboard.buat; User override grants user.lihat & dashboard.buat
+        // Role override denies admin dashboard.buat & kategori.buat; User override grants user.lihat, dashboard.buat & kategori.buat
         $this->saveMatrix(
             [
                 'admin' => [
                     ['key' => 'dashboard', 'lihat' => true, 'buat' => false, 'ubah' => true, 'hapus' => true],
+                    ['key' => 'kategori', 'lihat' => true, 'buat' => false, 'ubah' => true, 'hapus' => true],
                 ],
             ],
             [
                 (string) $regularUser->id => [
                     ['key' => 'user', 'lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
                     ['key' => 'dashboard', 'lihat' => true, 'buat' => true, 'ubah' => false, 'hapus' => false],
+                    ['key' => 'kategori', 'lihat' => true, 'buat' => true, 'ubah' => false, 'hapus' => false],
                 ],
             ]
         );
 
         Sanctum::actingAs($admin);
         $this->postJson('/api/app/dashboard/menu', [])->assertStatus(403);
+        $this->postJson('/api/app/dashboard/content', [])->assertStatus(403);
 
         Sanctum::actingAs($regularUser);
         $this->getJson('/api/app/user')->assertStatus(200);
-        // Passes RequireRole (dashboard.buat) and hits controller validation (422)
+        // Passes RequireRole (kategori.buat & dashboard.buat) and hits controller validation (422)
         $this->postJson('/api/app/dashboard/menu', [])->assertStatus(422);
+        $this->postJson('/api/app/dashboard/content', [])->assertStatus(422);
         // Delete still denied for user module
         $this->deleteJson('/api/app/user/' . $admin->id)->assertStatus(403);
     }

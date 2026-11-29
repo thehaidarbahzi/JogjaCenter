@@ -16,7 +16,7 @@ import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import BaseSelect from '@/components/common/BaseSelect.vue'
 
 const router = useRouter()
-const { hasPermission } = useAuth()
+const { hasPermission, currentUser } = useAuth()
 
 export interface UserAdminItem {
   rowKey: string
@@ -144,7 +144,22 @@ function handleGoToEdit(id: number | null) {
   router.push(`/admin/users/${id}/edit`)
 }
 
+function isSelfUser(user: UserAdminItem): boolean {
+  if (user.isInvitation || !currentUser.value) return false
+  if (
+    currentUser.value.id !== undefined &&
+    currentUser.value.id !== null &&
+    user.id !== null &&
+    String(user.id) === String(currentUser.value.id)
+  ) {
+    return true
+  }
+  const meEmail = currentUser.value.email?.trim().toLowerCase()
+  return Boolean(meEmail && user.email?.trim().toLowerCase() === meEmail)
+}
+
 function handleDeleteUser(user: UserAdminItem) {
+  if (isSelfUser(user)) return
   userToDelete.value = user
   isDeleteModalOpen.value = true
 }
@@ -411,9 +426,15 @@ async function handleResendInvite(email: string, roleName?: string) {
               <button
                 v-if="hasPermission('user', 'hapus')"
                 type="button"
+                :disabled="isSelfUser(user)"
                 @click="handleDeleteUser(user)"
-                class="size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] transition cursor-pointer"
-                title="Hapus User"
+                :class="[
+                  'size-[34px] rounded-[8px] border border-[#e2e8f0] flex items-center justify-center transition',
+                  isSelfUser(user)
+                    ? 'text-[#cbd5e1] bg-[#f8fafc] cursor-not-allowed'
+                    : 'text-[#d33027] hover:bg-[#ffece9] hover:border-[#f5c2bc] cursor-pointer',
+                ]"
+                :title="isSelfUser(user) ? 'Tidak dapat menghapus akun sendiri' : 'Hapus User'"
               >
                 <Trash2 class="size-[16px]" />
               </button>

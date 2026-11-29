@@ -45,7 +45,7 @@ function onBackdropClick(e: MouseEvent) {
         aria-modal="true"
       >
         <div
-          class="bg-white border border-slate-200 flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_12px_32px_0px_rgba(15,23,42,0.1)] w-full max-w-[409px]"
+          class="theme-surface-bg bg-white border border-slate-200 flex flex-col items-start overflow-hidden rounded-[12px] shadow-[0px_12px_32px_0px_rgba(15,23,42,0.1)] w-full max-w-[409px]"
           @click.stop
         >
           <!-- Modal Header (Figma 68px height) -->
@@ -55,8 +55,8 @@ function onBackdropClick(e: MouseEvent) {
             </h2>
           </div>
 
-          <!-- Modal Body (Figma 82px height) -->
-          <div class="h-[82px] flex items-center justify-center w-full px-6">
+          <!-- Modal Body (Figma 82px min-height) -->
+          <div class="min-h-[82px] py-4 flex items-center justify-center w-full px-6">
             <p class="font-normal text-[16px] leading-[26px] text-slate-900 text-center">
               {{ message }}
             </p>
@@ -68,7 +68,7 @@ function onBackdropClick(e: MouseEvent) {
               type="button"
               :disabled="isLoading"
               @click="emit('cancel')"
-              class="bg-white border border-[#ccd4e0] rounded-[8px] h-[48px] w-[120px] text-[#334054] text-[14px] font-medium hover:bg-slate-50 transition cursor-pointer flex items-center justify-center disabled:opacity-50"
+              class="theme-surface-bg bg-white border border-[#ccd4e0] rounded-[8px] h-[48px] w-[120px] text-[#334054] text-[14px] font-medium hover:brightness-95 transition cursor-pointer flex items-center justify-center disabled:opacity-50"
             >
               {{ cancelText }}
             </button>

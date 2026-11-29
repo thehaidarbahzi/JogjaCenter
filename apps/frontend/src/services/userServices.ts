@@ -125,4 +125,9 @@ export const userService = {
         const response = await apiClient.delete<{ message: string }>(`/app/user/invitation/${invitationId}`)
         return response.data
     },
+
+    async getRoles(): Promise<Array<{ id: number; name: string }>> {
+        const response = await apiClient.get<Array<{ id: number; name: string }>>('/app/roles')
+        return Array.isArray(response.data) ? response.data : []
+    },
 }

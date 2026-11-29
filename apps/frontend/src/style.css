@@ -12,6 +12,14 @@ body {
   background-color: var(--color-bg);
 }
 
+/* Match admin management card, table header, and modal backgrounds to the configured preference background */
+.admin-theme-cards .bg-white,
+.admin-theme-cards .bg-\[\#f1f5f9\],
+.admin-theme-cards .bg-\[\#f8fafc\],
+.theme-surface-bg {
+  background-color: var(--color-bg);
+}
+
 /* Primary headings and content text mapped to --color-text */
 h1:not([class*="text-white"]),
 h2:not([class*="text-white"]),
