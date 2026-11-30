@@ -91,7 +91,7 @@ const supersetDomain = computed(() => {
       // ignore
     }
   }
-  return 'https://e393148c.us2a.app.preset.io'
+  return 'https://superset-production-72b1d701.up.railway.app'
 })
 
 const standardIframeUrl = computed(() => {
@@ -129,7 +129,7 @@ async function mountEmbeddedSuperset() {
     let initialToken = guestInfo?.token || null
 
     if (!initialToken) {
-      throw new Error('Gagal mendapatkan Guest Token dari backend. Periksa konfigurasi Preset di server.')
+      throw new Error('Gagal mendapatkan Guest Token dari backend. Periksa konfigurasi Superset di server.')
     }
 
     await embedDashboard({

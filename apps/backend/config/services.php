@@ -35,6 +35,14 @@ return [
         ],
     ],
 
+    'superset' => [
+        'domain' => rtrim((string) env('SUPERSET_DOMAIN', 'https://superset-production-72b1d701.up.railway.app'), '/'),
+        'dashboard_id' => env('SUPERSET_DASHBOARD_ID', 'e10829d9-0b68-44ca-93c0-b6dc39fdea1c'),
+        'username' => env('SUPERSET_USERNAME', 'admin'),
+        'password' => env('SUPERSET_PASSWORD', 'Admin123'),
+        'provider' => env('SUPERSET_AUTH_PROVIDER', 'db'),
+    ],
+
     'preset' => [
         'api_token' => env('PRESET_API_TOKEN', '3e091874-b3e5-4344-a788-661159173518'),
         'api_secret' => env('PRESET_API_SECRET', '5086ff4be99987b786eb343f6ca7d52f6b075bfb7940bb2145fba4344fe115aa'),

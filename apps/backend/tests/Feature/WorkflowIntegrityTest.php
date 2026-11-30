@@ -214,4 +214,87 @@ class WorkflowIntegrityTest extends TestCase
         ])->assertStatus(200)
             ->assertJsonPath('dashboard_id', $customUuid);
     }
+
+    public function test_dashboard_uses_linked_superset_connection_over_env_default(): void
+    {
+        $superadmin = $this->createUserWithRoles(['superadmin'], 'boss2@example.com', 'bossadmin2');
+        Sanctum::actingAs($superadmin);
+
+        $menu = Menu::create([
+            'name' => 'Ekonomi',
+            'description' => 'Ekonomi DIY',
+            'visibility' => 'public',
+        ]);
+
+        $linked = Superset::create([
+            'host' => 'https://linked-db.example.test',
+            'username' => 'linked_admin',
+            'password' => 'linked_secret',
+        ]);
+
+        config([
+            'services.superset.domain' => 'https://env-default.example.test',
+            'services.superset.username' => 'env_admin',
+            'services.superset.password' => 'env_secret',
+            'services.superset.provider' => 'db',
+        ]);
+
+        $uuid = '11111111-2222-4333-8444-555555555555';
+
+        $this->postJson('/api/app/dashboard/content', [
+            'name' => 'Dashboard Linked',
+            'description' => 'Linked connection',
+            'superset_id' => $uuid,
+            'superset_connection_id' => $linked->id,
+            'menu_id' => $menu->id,
+            'visibility' => 'public',
+        ])->assertStatus(200);
+
+        $dash = MenuContent::where('superset_id', $uuid)->firstOrFail();
+        $this->assertSame($linked->id, $dash->superset_connection_id);
+
+        $this->getJson("/api/app/dashboard/content/{$dash->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.superset_connection_id', $linked->id)
+            ->assertJsonPath('data.superset_connection.host', 'https://linked-db.example.test');
+
+        $this->getJson('/api/app/setting/superset')
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.id', $linked->id)
+            ->assertJsonPath('data.0.dashboards_count', 1);
+
+        Http::fake([
+            'https://linked-db.example.test/api/v1/security/login' => Http::response(['access_token' => 'linked_jwt'], 200),
+            'https://linked-db.example.test/api/v1/security/csrf_token/' => Http::response(['result' => 'csrf_linked'], 200),
+            'https://linked-db.example.test/api/v1/security/guest_token/' => Http::response(['token' => 'guest_tok_linked'], 200),
+            'https://env-default.example.test/api/v1/security/login' => Http::response(['access_token' => 'env_jwt'], 200),
+            'https://env-default.example.test/api/v1/security/csrf_token/' => Http::response(['result' => 'csrf_env'], 200),
+            'https://env-default.example.test/api/v1/security/guest_token/' => Http::response(['token' => 'guest_tok_env'], 200),
+        ]);
+
+        $this->postJson('/api/app/dashboard/guest-token', [
+            'menu_content_id' => $dash->id,
+        ])->assertStatus(200)
+            ->assertJsonPath('token', 'guest_tok_linked')
+            ->assertJsonPath('superset_domain', 'https://linked-db.example.test')
+            ->assertJsonPath('dashboard_id', $uuid);
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://linked-db.example.test/api/v1/security/guest_token/'
+                && $request->hasHeader('X-CSRFToken', 'csrf_linked')
+                && $request->hasHeader('Referer', 'https://linked-db.example.test/');
+        });
+
+        // Clearing superset_connection_id falls back to configured .env default
+        $this->putJson('/api/app/dashboard/content', [
+            'id' => (string) $dash->id,
+            'superset_connection_id' => null,
+        ])->assertStatus(200);
+
+        $this->postJson('/api/app/dashboard/guest-token', [
+            'menu_content_id' => $dash->id,
+        ])->assertStatus(200)
+            ->assertJsonPath('token', 'guest_tok_env')
+            ->assertJsonPath('superset_domain', 'https://env-default.example.test');
+    }
 }

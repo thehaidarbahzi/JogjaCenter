@@ -14,6 +14,11 @@ class SupersetSeeder extends Seeder
     {
         $connections = [
             [
+                'host' => 'https://superset-production-72b1d701.up.railway.app',
+                'username' => 'admin',
+                'password' => 'Admin123',
+            ],
+            [
                 'host' => 'bi.jogjakota.go.id',
                 'username' => 'svc_jogjacenter_prod',
                 'password' => 'secret_prod_password',

@@ -6,6 +6,12 @@ export interface DashboardContentItem {
     name: string
     description: string
     superset_id: string
+    superset_connection_id?: number | null
+    superset_connection?: {
+        id: number
+        host: string
+        username: string
+    } | null
     menu_id: number
     visibility: VisibilityType
     created_at?: string
@@ -22,6 +28,7 @@ export interface DashboardContentCreatePayload {
     name: string
     description: string
     superset_id: string
+    superset_connection_id?: number | null
     menu_id: number
     visibility: VisibilityType
 }
@@ -31,6 +38,7 @@ export interface DashboardContentUpdatePayload {
     name?: string
     description?: string
     superset_id?: string
+    superset_connection_id?: number | null
     menu_id?: number
     visibility?: VisibilityType
 }

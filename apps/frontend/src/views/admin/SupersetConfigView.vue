@@ -24,6 +24,7 @@ export interface SupersetConnectionItem {
   hostServer: string
   username: string
   passwordMasked: string
+  dashboardsCount: number
   createdAt: string
   updatedAt: string
 }
@@ -59,6 +60,10 @@ async function loadConnections() {
         hostServer: item.host,
         username: item.username,
         passwordMasked: '••••••••',
+        dashboardsCount:
+          typeof item.dashboards_count === 'number'
+            ? item.dashboards_count
+            : dashboards.filter((d) => d.superset_connection_id === item.id).length,
         createdAt: item.created_at ? new Date(item.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
         updatedAt: item.updated_at ? new Date(item.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
       }))
@@ -67,7 +72,7 @@ async function loadConnections() {
     }
 
     linkedDashboardCount.value = dashboards
-      ? dashboards.filter((d) => Boolean(d.superset_id && d.superset_id.trim())).length
+      ? dashboards.filter((d) => Boolean(d.superset_connection_id)).length
       : 0
   } catch (err: any) {
     console.warn('Gagal memuat koneksi Superset:', err)
@@ -231,10 +236,11 @@ async function confirmDelete() {
           <div class="bg-[#f1f5f9] border-b border-[#e2e8f0] h-[48px] px-[16px] gap-[8px] flex items-center text-[12px] font-normal text-[#475569] leading-[18px]">
             <div class="w-[70px] shrink-0">ID</div>
             <div class="flex-1 min-w-[270px]">HOST SERVER</div>
-            <div class="w-[190px] shrink-0">USERNAME</div>
+            <div class="w-[150px] shrink-0">USERNAME</div>
             <div class="w-[100px] shrink-0">PASSWORD</div>
-            <div class="w-[130px] shrink-0">CREATED AT</div>
-            <div class="w-[130px] shrink-0">UPDATED AT</div>
+            <div class="w-[100px] shrink-0">DASHBOARD</div>
+            <div class="w-[120px] shrink-0">CREATED AT</div>
+            <div class="w-[120px] shrink-0">UPDATED AT</div>
             <div class="w-[168px] shrink-0 text-center">AKSI</div>
           </div>
 
@@ -259,16 +265,19 @@ async function confirmDelete() {
               <div class="flex-1 min-w-[270px] text-[12px] text-[#475569] truncate" :title="item.hostServer">
                 {{ item.hostServer }}
               </div>
-              <div class="w-[190px] shrink-0 text-[14px] text-[#475569] truncate">
+              <div class="w-[150px] shrink-0 text-[14px] text-[#475569] truncate">
                 {{ item.username }}
               </div>
               <div class="w-[100px] shrink-0 text-[14px] text-[#475569]">
                 {{ item.passwordMasked }}
               </div>
-              <div class="w-[130px] shrink-0 text-[12px] text-[#475569]">
+              <div class="w-[100px] shrink-0 text-[13px] font-medium text-[#2952cc]">
+                {{ item.dashboardsCount }} terhubung
+              </div>
+              <div class="w-[120px] shrink-0 text-[12px] text-[#475569]">
                 {{ item.createdAt }}
               </div>
-              <div class="w-[130px] shrink-0 text-[12px] text-[#475569]">
+              <div class="w-[120px] shrink-0 text-[12px] text-[#475569]">
                 {{ item.updatedAt }}
               </div>
               <div class="w-[168px] shrink-0 flex items-center justify-center gap-[8px]">

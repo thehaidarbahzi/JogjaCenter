@@ -62,7 +62,9 @@ async function loadDashboards() {
         id: c.id,
         title: c.name,
         kategori: c.menu_id && menuMap.has(c.menu_id) ? (menuMap.get(c.menu_id) as string) : '—',
-        sumberData: c.superset_id || '—',
+        sumberData: c.superset_connection?.host
+          ? `${c.superset_connection.host} (${c.superset_id})`
+          : c.superset_id || '—',
         publikasi: c.visibility === 'public' ? 'Public' : c.visibility === 'private' ? 'Private' : 'Draft',
         createdAt: c.created_at ? new Date(c.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
         updatedAt: c.updated_at ? new Date(c.updated_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '—',
@@ -319,7 +321,7 @@ async function confirmDeleteDashboard() {
               </span>
 
               <!-- SUMBER DATA -->
-              <span class="w-[140px] font-normal text-[12px] leading-[18px] text-[#2952cc] shrink-0 truncate pr-2">
+              <span class="w-[140px] font-normal text-[12px] leading-[18px] text-[#2952cc] shrink-0 truncate pr-2" :title="dash.sumberData">
                 {{ dash.sumberData }}
               </span>
 

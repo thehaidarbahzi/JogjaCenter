@@ -314,9 +314,9 @@ class SupersetController extends Controller
 
         $content = null;
         if ($menuContentId !== null && $menuContentId !== "") {
-            $content = MenuContent::with("menu")->find((int) $menuContentId);
+            $content = MenuContent::with(["menu", "supersetConnection"])->find((int) $menuContentId);
         } elseif ($rawDashboardId !== "") {
-            $content = MenuContent::with("menu")
+            $content = MenuContent::with(["menu", "supersetConnection"])
                 ->where("superset_id", $rawDashboardId)
                 ->orWhere("superset_id", "like", "%" . $rawDashboardId . "%")
                 ->first();
@@ -364,6 +364,10 @@ class SupersetController extends Controller
             }
         }
 
+        if ($rawDashboardId === "" && ($menuContentId === null || $menuContentId === "")) {
+            $rawDashboardId = trim((string) config("services.superset.dashboard_id", ""));
+        }
+
         if ($rawDashboardId === "") {
             return response()->json(
                 ["message" => "ID dashboard Superset wajib disertakan."],
@@ -373,16 +377,14 @@ class SupersetController extends Controller
 
         $dashboardId = $rawDashboardId;
 
-        // 1. Preset.io Integration (if configured or requested for a UUID dashboard)
         $apiToken = config("services.preset.api_token");
         $apiSecret = config("services.preset.api_secret");
         $teamId = config("services.preset.team_id", "b554c669");
         $workspaceId = config("services.preset.workspace_id", "e393148c");
         $presetDomain = config("services.preset.superset_domain", "https://e393148c.us2a.app.preset.io");
 
-        $isUuid = preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $dashboardId);
-
-        if ($apiToken && $apiSecret && ($isUuid || $request->has("preset"))) {
+        // 1. Explicit Preset.io request
+        if ($request->boolean("preset") && $apiToken && $apiSecret) {
             $presetToken = $this->fetchPresetGuestToken($apiToken, $apiSecret, $teamId, $workspaceId, $dashboardId);
             if ($presetToken) {
                 return response()->json([
@@ -393,11 +395,42 @@ class SupersetController extends Controller
             }
         }
 
-        // 2. Fallback to self-hosted Superset
+        // 2. Self-hosted Apache Superset: explicit id -> linked dashboard connection -> .env -> DB connections
         $id = $request->input("id");
-        $superset = $id ? Superset::find($id) : Superset::first();
+        $candidates = [];
+        $triedIds = [];
 
-        if ($superset) {
+        if ($id) {
+            if ($explicit = Superset::find($id)) {
+                $candidates[] = $explicit;
+                $triedIds[] = $explicit->id;
+            }
+        } elseif ($content?->supersetConnection) {
+            $candidates[] = $content->supersetConnection;
+            $triedIds[] = $content->supersetConnection->id;
+        }
+
+        $configuredDomain = rtrim((string) config("services.superset.domain", ""), "/");
+        $configuredUser = (string) config("services.superset.username", "");
+        $configuredPass = (string) config("services.superset.password", "");
+
+        if (!$id && $configuredDomain !== "" && $configuredUser !== "" && $configuredPass !== "") {
+            $candidates[] = new Superset([
+                "host" => $configuredDomain,
+                "username" => $configuredUser,
+                "password" => $configuredPass,
+            ]);
+        }
+
+        if (!$id) {
+            foreach (Superset::latest()->get() as $dbSuperset) {
+                if (!in_array($dbSuperset->id, $triedIds, true)) {
+                    $candidates[] = $dbSuperset;
+                }
+            }
+        }
+
+        foreach ($candidates as $superset) {
             $token = $this->fetchGuestToken($superset, $dashboardId);
             if ($token) {
                 $host = $superset->host;
@@ -412,7 +445,7 @@ class SupersetController extends Controller
             }
         }
 
-        // 3. Fallback: Try Preset if not tried yet
+        // 3. Fallback: Try Preset.io if configured
         if ($apiToken && $apiSecret) {
             $presetToken = $this->fetchPresetGuestToken($apiToken, $apiSecret, $teamId, $workspaceId, $dashboardId);
             if ($presetToken) {
@@ -425,7 +458,7 @@ class SupersetController extends Controller
         }
 
         return response()->json(
-            ["message" => "Failed to generate guest token. Please verify Preset or Superset settings."],
+            ["message" => "Failed to generate guest token. Please verify Superset or Preset settings."],
             Response::HTTP_INTERNAL_SERVER_ERROR,
         );
     }
@@ -438,7 +471,7 @@ class SupersetController extends Controller
     public function show(Request $request, ?string $id = null)
     {
         if ($id !== null && $id !== "") {
-            $superset = Superset::find((int) $id);
+            $superset = Superset::withCount("dashboards")->find((int) $id);
 
             if (!$superset) {
                 return response()->json(
@@ -453,7 +486,7 @@ class SupersetController extends Controller
             );
         }
 
-        $supersets = Superset::latest()->get();
+        $supersets = Superset::withCount("dashboards")->latest()->get();
 
         return response()->json(
             ["data" => $supersets],
@@ -463,13 +496,13 @@ class SupersetController extends Controller
 
     public function fetchAll()
     {
-        $supersets = Superset::latest()->get();
+        $supersets = Superset::withCount("dashboards")->latest()->get();
         return response()->json(["data" => $supersets], Response::HTTP_OK);
     }
 
     public function fetchById(Request $request, int $id)
     {
-        $superset = Superset::find($id);
+        $superset = Superset::withCount("dashboards")->find($id);
 
         if (!$superset) {
             return response()->json(
@@ -532,47 +565,78 @@ class SupersetController extends Controller
 
     private function fetchGuestToken(Superset $superset, string $dashboardId = "1"): ?string
     {
-        $host = $superset->host;
-        if (!preg_match('#^https?://#i', $host)) {
-            $host = "https://{$host}";
-        }
+        try {
+            $host = $superset->host;
+            if (!preg_match('#^https?://#i', $host)) {
+                $host = "https://{$host}";
+            }
 
-        $loginUrl = rtrim($host, "/") . "/api/v1/security/login";
+            $loginUrl = rtrim($host, "/") . "/api/v1/security/login";
 
-        $loginResponse = Http::timeout(10)->post($loginUrl, [
-            "username" => $superset->username,
-            "password" => $superset->password,
-            "provider" => "db",
-            "refresh" => true,
-        ]);
+            $loginResponse = Http::timeout(10)->post($loginUrl, [
+                "username" => $superset->username,
+                "password" => $superset->password,
+                "provider" => config("services.superset.provider", "db"),
+                "refresh" => true,
+            ]);
 
-        if (!$loginResponse->successful()) {
-            return null;
-        }
+            if (!$loginResponse->successful()) {
+                return null;
+            }
 
-        $accessToken = $loginResponse->json("access_token");
+            $accessToken = $loginResponse->json("access_token");
+            if (!$accessToken) {
+                return null;
+            }
 
-        $tokenUrl = rtrim($host, "/") . "/api/v1/security/guest_token/";
+            $baseUrl = rtrim($host, "/");
+            $csrfUrl = $baseUrl . "/api/v1/security/csrf_token/";
+            $tokenUrl = $baseUrl . "/api/v1/security/guest_token/";
 
-        $guestTokenResponse = Http::timeout(10)->withToken($accessToken)->post($tokenUrl, [
-            "user" => [
-                "username" => "guest_user",
-                "first_name" => "Guest",
-                "last_name" => "User",
-            ],
-            "resources" => [
-                [
-                    "type" => "dashboard",
-                    "id" => $dashboardId,
+            // Fetch CSRF token + session cookie (required when Superset has WTF_CSRF_ENABLED = True)
+            $csrfHeaders = [];
+            $cookieJar = new \GuzzleHttp\Cookie\CookieJar();
+            $csrfResponse = Http::timeout(10)
+                ->withOptions(["cookies" => $cookieJar])
+                ->withToken($accessToken)
+                ->get($csrfUrl);
+
+            if ($csrfResponse->successful()) {
+                $csrfToken = $csrfResponse->json("result");
+                if (is_string($csrfToken) && $csrfToken !== "") {
+                    $csrfHeaders = [
+                        "X-CSRFToken" => $csrfToken,
+                        "Referer" => $baseUrl . "/",
+                    ];
+                }
+            }
+
+            $guestTokenResponse = Http::timeout(10)
+                ->withOptions(["cookies" => $cookieJar])
+                ->withToken($accessToken)
+                ->withHeaders($csrfHeaders)
+                ->post($tokenUrl, [
+                "user" => [
+                    "username" => "guest",
+                    "first_name" => "Guest",
+                    "last_name" => "User",
                 ],
-            ],
-            "rls" => [],
-        ]);
+                "resources" => [
+                    [
+                        "type" => "dashboard",
+                        "id" => $dashboardId,
+                    ],
+                ],
+                "rls" => [],
+            ]);
 
-        if (!$guestTokenResponse->successful()) {
+            if (!$guestTokenResponse->successful()) {
+                return null;
+            }
+
+            return $guestTokenResponse->json("token");
+        } catch (\Throwable $e) {
             return null;
         }
-
-        return $guestTokenResponse->json("token");
     }
 }

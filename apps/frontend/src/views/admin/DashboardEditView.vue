@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { AlertCircle, Trash2 } from 'lucide-vue-next'
 import BaseSelect from '@/components/common/BaseSelect.vue'
@@ -19,12 +19,20 @@ const form = ref({
   kategoriId: null as number | null,
   deskripsi: '',
   supersetId: '',
+  supersetConnectionId: null as number | null,
   publikasi: 'Public' as 'Public' | 'Private' | 'Draft',
 })
 
 const categories = ref<MenuItem[]>([])
 const supersetList = ref<SupersetItem[]>([])
-const selectedSupersetHost = ref('')
+
+const supersetConnectionOptions = computed(() => [
+  { label: 'Otomatis (.env / server default)', value: null },
+  ...supersetList.value.map((s) => ({
+    label: `${s.host} (${s.username})`,
+    value: s.id,
+  })),
+])
 
 const visibilityMap: Record<'Public' | 'Private' | 'Draft', VisibilityType> = {
   Public: 'public',
@@ -47,6 +55,7 @@ onMounted(async () => {
       form.value.deskripsi = content.description || ''
       form.value.kategoriId = content.menu_id
       form.value.supersetId = content.superset_id || ''
+      form.value.supersetConnectionId = content.superset_connection_id ?? null
       form.value.publikasi =
         content.visibility === 'public'
           ? 'Public'
@@ -89,6 +98,7 @@ async function handleSave() {
       description: form.value.deskripsi.trim(),
       menu_id: form.value.kategoriId || undefined,
       superset_id: sid,
+      superset_connection_id: form.value.supersetConnectionId,
       visibility: visibilityMap[form.value.publikasi] || 'public',
     })
     router.push('/admin/dashboards')
@@ -182,9 +192,25 @@ async function handleSave() {
       </div>
 
       <!-- Field 4: Sumber Data -->
+      <!-- Field 4: Koneksi Superset & UUID Dashboard -->
       <div class="flex flex-col gap-[4px] items-start w-full">
         <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
-          Sumber Data
+          Koneksi Server Superset
+        </label>
+        <BaseSelect
+          v-model="form.supersetConnectionId"
+          aria-label="Koneksi Server Superset"
+          placeholder="Pilih koneksi Superset..."
+          :options="supersetConnectionOptions"
+        />
+        <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
+          Koneksi diambil dari tab <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Kelola Superset</router-link>.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-[4px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Sumber Data (Embedded Dashboard UUID)
         </label>
         <input
           v-model="form.supersetId"
@@ -194,26 +220,6 @@ async function handleSave() {
           placeholder="Masukkan UUID dashboard Superset (contoh: c8b5a066-f7ae-4b75-b06d-eee47f892804)"
           class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
         />
-        <div v-if="supersetList.length > 0" class="flex items-center gap-2 flex-wrap mt-1">
-          <span class="text-[12px] text-[#64748b]">Gunakan host:</span>
-          <button
-            v-for="sup in supersetList"
-            :key="sup.id"
-            type="button"
-            @click="selectedSupersetHost = sup.host"
-            :class="[
-              'text-[11px] px-2 py-0.5 rounded cursor-pointer transition border',
-              selectedSupersetHost === sup.host
-                ? 'bg-[#eaf0ff] text-[#2952cc] border-[#2952cc]'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200',
-            ]"
-          >
-            {{ sup.host }}
-          </button>
-          <span v-if="selectedSupersetHost" class="text-[11px] text-[#64748b]">
-            Masukkan UUID dashboard dari {{ selectedSupersetHost }} di kolom di atas.
-          </span>
-        </div>
       </div>
 
       <!-- Field 5: Publikasi -->

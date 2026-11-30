@@ -16,6 +16,7 @@ class MenuContentController extends Controller
             "name" => ["required", "string", "max:255", "unique:menu_contents,name"],
             "description" => ["nullable", "string", "max:1000"],
             "superset_id" => ["required", "string", "max:36"],
+            "superset_connection_id" => ["nullable", "integer", "exists:supersets,id"],
             "menu_id" => ["required", "integer", "exists:menus,id"],
             "visibility" => ["required", "in:public,private,off"],
         ]);
@@ -68,6 +69,12 @@ class MenuContentController extends Controller
                 "string",
                 "max:36",
             ],
+            "superset_connection_id" => [
+                "sometimes",
+                "nullable",
+                "integer",
+                "exists:supersets,id",
+            ],
             "menu_id" => [
                 "sometimes",
                 "nullable",
@@ -104,6 +111,10 @@ class MenuContentController extends Controller
 
         if (array_key_exists("description", $validation)) {
             $updateData["description"] = $validation["description"] ?? "";
+        }
+
+        if (array_key_exists("superset_connection_id", $validation)) {
+            $updateData["superset_connection_id"] = $validation["superset_connection_id"];
         }
 
         $menu->update($updateData);
@@ -174,7 +185,7 @@ class MenuContentController extends Controller
         $canViewDrafts = RequireRole::canViewDraftCatalog($user);
 
         if ($id !== null && $id !== "") {
-            $content = MenuContent::with("menu")->find((int) $id);
+            $content = MenuContent::with(["menu", "supersetConnection:id,host,username"])->find((int) $id);
 
             if (!$content) {
                 return response()->json(
@@ -207,17 +218,17 @@ class MenuContentController extends Controller
         }
 
         if (!$user) {
-            $contents = MenuContent::with("menu")
+            $contents = MenuContent::with(["menu", "supersetConnection:id,host,username"])
                 ->where("visibility", "public")
                 ->whereHas("menu", fn($q) => $q->where("visibility", "public"))
                 ->get();
         } elseif (!$canViewDrafts) {
-            $contents = MenuContent::with("menu")
+            $contents = MenuContent::with(["menu", "supersetConnection:id,host,username"])
                 ->whereIn("visibility", ["public", "private"])
                 ->whereHas("menu", fn($q) => $q->whereIn("visibility", ["public", "private"]))
                 ->get();
         } else {
-            $contents = MenuContent::with("menu")->get();
+            $contents = MenuContent::with(["menu", "supersetConnection:id,host,username"])->get();
         }
 
         return response()->json(
@@ -232,17 +243,17 @@ class MenuContentController extends Controller
         $canViewDrafts = RequireRole::canViewDraftCatalog($user);
 
         if (!$user) {
-            $contents = MenuContent::with("menu")
+            $contents = MenuContent::with(["menu", "supersetConnection:id,host,username"])
                 ->where("visibility", "public")
                 ->whereHas("menu", fn($q) => $q->where("visibility", "public"))
                 ->get();
         } elseif (!$canViewDrafts) {
-            $contents = MenuContent::with("menu")
+            $contents = MenuContent::with(["menu", "supersetConnection:id,host,username"])
                 ->whereIn("visibility", ["public", "private"])
                 ->whereHas("menu", fn($q) => $q->whereIn("visibility", ["public", "private"]))
                 ->get();
         } else {
-            $contents = MenuContent::with("menu")->get();
+            $contents = MenuContent::with(["menu", "supersetConnection:id,host,username"])->get();
         }
 
         return response()->json($contents, Response::HTTP_OK);
@@ -253,7 +264,7 @@ class MenuContentController extends Controller
         $user = $request->user("sanctum") ?? $request->user();
         $canViewDrafts = RequireRole::canViewDraftCatalog($user);
 
-        $content = MenuContent::with("menu")->find($id);
+        $content = MenuContent::with(["menu", "supersetConnection:id,host,username"])->find($id);
 
         if (!$content) {
             return response()->json(

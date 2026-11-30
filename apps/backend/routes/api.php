@@ -26,6 +26,7 @@ Route::prefix("auth")->group(function () {
 });
 
 // Public read access to menus, dashboard contents, and preferences (Visitor and User)
+Route::match(["get", "post"], "/superset/guest-token", [SupersetController::class, "guestToken"]);
 Route::prefix("app")->group(function () {
     Route::prefix("dashboard")->group(function () {
         Route::get("/menu/{id?}", [MenuController::class, "show"]);

@@ -5,6 +5,7 @@ export interface SupersetItem {
     host: string
     username: string
     password?: string
+    dashboards_count?: number
     created_at?: string
     updated_at?: string
 }
