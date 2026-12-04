@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Eye, EyeOff, CheckCircle2, RefreshCw, AlertCircle } from 'lucide-vue-next'
 import { supersetService } from '@/services/supersetService'
@@ -17,9 +17,28 @@ const successMessage = ref('')
 const isSaving = ref(false)
 const errorMessage = ref('')
 
+watch([host, username, password], () => {
+  if (testStatus.value !== 'none') {
+    testStatus.value = 'none'
+    successMessage.value = ''
+  }
+})
+
+function validateSupersetMaxLengths(): string | null {
+  if (host.value.trim().length > 255) return 'Host server maksimal 255 karakter.'
+  if (username.value.trim().length > 255) return 'Username maksimal 255 karakter.'
+  if (password.value.length > 255) return 'Password maksimal 255 karakter.'
+  return null
+}
+
 async function handleTestConnection() {
   if (!host.value.trim()) {
     errorMessage.value = 'Masukkan Host Server terlebih dahulu.'
+    return
+  }
+  const lenErr = validateSupersetMaxLengths()
+  if (lenErr) {
+    errorMessage.value = lenErr
     return
   }
 
@@ -45,6 +64,15 @@ async function handleTestConnection() {
 }
 
 async function handleSave() {
+  if (testStatus.value !== 'success') {
+    errorMessage.value = 'Lakukan Test Connection hingga berhasil sebelum menyimpan koneksi.'
+    return
+  }
+  const lenErr = validateSupersetMaxLengths()
+  if (lenErr) {
+    errorMessage.value = lenErr
+    return
+  }
   if (!host.value.trim() || !username.value.trim() || !password.value.trim()) return
 
   isSaving.value = true
@@ -130,10 +158,15 @@ async function handleSave() {
             v-model="host"
             type="text"
             required
-            maxlength="255"
             placeholder="host"
-            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs font-mono"
+            :class="[
+              'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs font-mono',
+              host.trim().length > 255 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+            ]"
           />
+          <p v-if="host.trim().length > 255" class="text-[12px] text-[#d33027]">
+            Host server maksimal 255 karakter ({{ host.trim().length }}/255).
+          </p>
         </div>
 
         <!-- Username -->
@@ -145,10 +178,15 @@ async function handleSave() {
             v-model="username"
             type="text"
             required
-            maxlength="255"
             placeholder="Masukkan username"
-            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+            :class="[
+              'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+              username.trim().length > 255 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+            ]"
           />
+          <p v-if="username.trim().length > 255" class="text-[12px] text-[#d33027]">
+            Username maksimal 255 karakter ({{ username.trim().length }}/255).
+          </p>
         </div>
 
         <!-- Password -->
@@ -161,9 +199,11 @@ async function handleSave() {
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
               required
-              maxlength="255"
               placeholder="Masukkan kata sandi"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[44px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+              :class="[
+                'w-full h-[48px] rounded-[8px] border bg-white px-[16px] pr-[44px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+                password.length > 255 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+              ]"
             />
             <button
               type="button"
@@ -176,6 +216,9 @@ async function handleSave() {
               <EyeOff v-else class="size-[20px]" />
             </button>
           </div>
+          <p v-if="password.length > 255" class="text-[12px] text-[#d33027]">
+            Password maksimal 255 karakter ({{ password.length }}/255).
+          </p>
         </div>
       </div>
 
@@ -208,8 +251,8 @@ async function handleSave() {
           </button>
           <button
             type="submit"
-            :disabled="isSaving"
-            class="h-[48px] flex-1 sm:flex-none sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:opacity-70"
+            :disabled="isSaving || testStatus !== 'success'"
+            class="h-[48px] flex-1 sm:flex-none sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:bg-[#e2e8f0] disabled:text-[#64748b] disabled:hover:bg-[#e2e8f0] disabled:cursor-not-allowed"
           >
             <span v-if="!isSaving">Simpan Koneksi</span>
             <span v-else>Menyimpan...</span>

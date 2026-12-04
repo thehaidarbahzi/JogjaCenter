@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import {
   ShieldAlert,
   Info,
   Check,
 } from 'lucide-vue-next'
 import BaseSelect from '@/components/common/BaseSelect.vue'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import { userService } from '@/services/userServices'
 import { preferenceService } from '@/services/preferenceService'
 import { refreshAuthPermissions } from '@/composables/useAuth'
@@ -32,8 +34,14 @@ const users = ref<RoleUserItem[]>([])
 
 const selectedRoleId = ref('admin')
 const selectedUserId = ref<number | null>(null)
+const router = useRouter()
 const isSaving = ref(false)
 const isResetting = ref(false)
+const isResetModalOpen = ref(false)
+const isSaveModalOpen = ref(false)
+const isLeaveModalOpen = ref(false)
+const isDirty = ref(false)
+const pendingLeaveRoute = ref<string | null>(null)
 const saveSuccess = ref(false)
 const saveError = ref('')
 const successMessage = ref('Perubahan hak akses berhasil disimpan.')
@@ -60,7 +68,7 @@ const defaultRolePermissionsTemplate: Record<string, ModulePermission[]> = {
     { key: 'kategori', name: 'Kelola Kategori', note: 'Kategori dan pengelompokan dashboard', lihat: true, buat: true, ubah: true, hapus: true },
     { key: 'dashboard', name: 'Kelola Dashboard', note: 'Dashboard publik dan internal', lihat: true, buat: true, ubah: true, hapus: true },
     { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: true, buat: true, ubah: true, hapus: true },
-    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: true, hasHapus: true },
     { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan monitoring log', lihat: true, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
   ],
   user: [
@@ -69,7 +77,7 @@ const defaultRolePermissionsTemplate: Record<string, ModulePermission[]> = {
     { key: 'kategori', name: 'Kelola Kategori', note: 'Kategori dan pengelompokan dashboard', lihat: false, buat: false, ubah: false, hapus: false },
     { key: 'dashboard', name: 'Kelola Dashboard', note: 'Dashboard publik dan internal', lihat: false, buat: false, ubah: false, hapus: false },
     { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: false, buat: false, ubah: false, hapus: false },
-    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+    { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: true, hasHapus: true },
     { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan monitoring log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
   ],
 }
@@ -87,7 +95,7 @@ const blankPermissions: ModulePermission[] = [
   { key: 'kategori', name: 'Kelola Kategori', note: 'Kategori dan pengelompokan dashboard', lihat: false, buat: false, ubah: false, hapus: false },
   { key: 'dashboard', name: 'Kelola Dashboard', note: 'Dashboard publik dan internal', lihat: false, buat: false, ubah: false, hapus: false },
   { key: 'superset', name: 'Superset', note: 'Koneksi, sinkronisasi, workspace', lihat: false, buat: false, ubah: false, hapus: false },
-  { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
+  { key: 'preferensi', name: 'Preferensi', note: 'Identitas, warna, banner, footer', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: true, hasHapus: true },
   { key: 'log', name: 'Log Aktivitas', note: 'Audit event dan monitoring log', lihat: false, buat: false, ubah: false, hapus: false, hasBuat: false, hasUbah: false, hasHapus: false },
 ]
 
@@ -339,6 +347,7 @@ async function handleReset() {
       allPrefs,
     )
     await refreshAuthPermissions(true)
+    isDirty.value = false
 
     successMessage.value = 'Hak akses berhasil dikembalikan ke pengaturan awal.'
     saveSuccess.value = true
@@ -378,6 +387,7 @@ async function handleSave() {
       allPrefs,
     )
     await refreshAuthPermissions(true)
+    isDirty.value = false
 
     successMessage.value = 'Perubahan hak akses berhasil disimpan.'
     saveSuccess.value = true
@@ -400,7 +410,20 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
   if (field === 'buat' && item.hasBuat === false) return
   if (field === 'ubah' && item.hasUbah === false) return
   if (field === 'hapus' && item.hasHapus === false) return
-  item[field] = !item[field]
+
+  // Cannot turn off View (lihat) while Create, Update, or Delete/Reset is still active
+  if (field === 'lihat' && item.lihat && (item.buat || item.ubah || item.hapus)) {
+    return
+  }
+
+  const nextVal = !item[field]
+  item[field] = nextVal
+
+  // Enabling Create, Update, or Delete/Reset also enables View (lihat)
+  if (field !== 'lihat' && nextVal) {
+    item.lihat = true
+  }
+  isDirty.value = true
 
   if (basis.value === 'user' && selectedUser.value) {
     const uid = selectedUser.value.id
@@ -410,6 +433,24 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
     } else {
       userPermissions.value[uid] = JSON.parse(JSON.stringify(activeUserMatrix.value))
     }
+  }
+}
+
+onBeforeRouteLeave((to) => {
+  if (isDirty.value && !isSaving.value && !isResetting.value) {
+    pendingLeaveRoute.value = to.fullPath
+    isLeaveModalOpen.value = true
+    return false
+  }
+})
+
+function confirmLeavePage() {
+  isDirty.value = false
+  isLeaveModalOpen.value = false
+  if (pendingLeaveRoute.value) {
+    const target = pendingLeaveRoute.value
+    pendingLeaveRoute.value = null
+    router.push(target)
   }
 }
 </script>
@@ -545,7 +586,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
         <div class="flex items-center gap-3">
           <button
             type="button"
-            @click="handleReset"
+            @click="isResetModalOpen = true"
             :disabled="isSaveDisabled || isSaving || isResetting"
             class="h-[48px] w-[126px] rounded-[8px] font-medium text-[14px] leading-[20px] bg-[#d33027] hover:bg-red-700 active:bg-red-800 text-white disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0 flex items-center justify-center transition"
           >
@@ -555,7 +596,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
 
           <button
             type="button"
-            @click="handleSave"
+            @click="isSaveModalOpen = true"
             :disabled="isSaveDisabled || isSaving || isResetting"
             :class="[
               'h-[48px] px-6 rounded-[8px] font-medium text-[14px] leading-[20px] flex items-center justify-center shrink-0 transition',
@@ -606,7 +647,7 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
               UBAH
             </div>
             <div class="flex-1 min-w-[120px] sm:w-[196px]">
-              HAPUS
+              HAPUS/RESET
             </div>
           </div>
 
@@ -632,7 +673,12 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
                 <button
                   type="button"
                   @click="togglePermission(item, 'lihat')"
-                  class="inline-flex items-center gap-2 cursor-pointer select-none group"
+                  :disabled="item.lihat && (item.buat || item.ubah || item.hapus)"
+                  :title="item.lihat && (item.buat || item.ubah || item.hapus) ? 'Nonaktifkan Buat, Ubah, atau Hapus/Reset terlebih dahulu' : undefined"
+                  :class="[
+                    'inline-flex items-center gap-2 select-none group',
+                    item.lihat && (item.buat || item.ubah || item.hapus) ? 'cursor-not-allowed opacity-80' : 'cursor-pointer',
+                  ]"
                 >
                   <div
                     :class="[
@@ -731,5 +777,41 @@ function togglePermission(item: ModulePermission, field: 'lihat' | 'buat' | 'uba
         </span>
       </div>
     </div>
+
+    <!-- Reset Confirmation Modal -->
+    <ConfirmDeleteModal
+      :is-open="isResetModalOpen"
+      title="Reset Hak Akses?"
+      :message="`Hak akses untuk ${basis === 'role' ? `peran ${selectedRoleId.toUpperCase()}` : 'pengguna terpilih'} akan dikembalikan ke pengaturan awal sistem.`"
+      confirm-text="Reset"
+      cancel-text="Batal"
+      :is-loading="isResetting"
+      @confirm="isResetModalOpen = false; handleReset()"
+      @cancel="isResetModalOpen = false"
+    />
+
+    <!-- Save Confirmation Modal -->
+    <ConfirmDeleteModal
+      :is-open="isSaveModalOpen"
+      title="Simpan Perubahan?"
+      :message="`Terapkan perubahan matriks hak akses untuk ${basis === 'role' ? `peran ${selectedRoleId.toUpperCase()}` : 'pengguna terpilih'} sekarang?`"
+      confirm-text="Simpan"
+      cancel-text="Batal"
+      confirm-variant="primary"
+      :is-loading="isSaving"
+      @confirm="isSaveModalOpen = false; handleSave()"
+      @cancel="isSaveModalOpen = false"
+    />
+
+    <!-- Unsaved Changes Modal -->
+    <ConfirmDeleteModal
+      :is-open="isLeaveModalOpen"
+      title="Buang Perubahan?"
+      message="Perubahan hak akses belum disimpan. Apakah Anda yakin ingin meninggalkan halaman ini?"
+      confirm-text="Tinggalkan"
+      cancel-text="Batal"
+      @confirm="confirmLeavePage"
+      @cancel="isLeaveModalOpen = false; pendingLeaveRoute = null"
+    />
   </div>
 </template>

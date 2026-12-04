@@ -65,7 +65,7 @@ const defaultPermissionsByRole: Record<UserRole, EffectivePermissions> = {
     kategori: { lihat: true, buat: true, ubah: true, hapus: true },
     superset: { lihat: true, buat: true, ubah: true, hapus: true },
     user: { lihat: true, buat: true, ubah: true, hapus: true },
-    preferensi: { lihat: true, buat: false, ubah: false, hapus: false },
+    preferensi: { lihat: true, buat: false, ubah: true, hapus: true },
     log: { lihat: true, buat: false, ubah: false, hapus: false },
   },
   Admin: {
@@ -74,12 +74,12 @@ const defaultPermissionsByRole: Record<UserRole, EffectivePermissions> = {
     kategori: { lihat: true, buat: true, ubah: true, hapus: true },
     superset: { lihat: true, buat: true, ubah: true, hapus: true },
     user: { lihat: true, buat: true, ubah: true, hapus: true },
-    preferensi: { lihat: true, buat: false, ubah: false, hapus: false },
+    preferensi: { lihat: false, buat: false, ubah: false, hapus: false },
     log: { lihat: true, buat: false, ubah: false, hapus: false },
   },
   User: {
     katalog: { lihat: true, buat: false, ubah: false, hapus: false },
-    dashboard: { lihat: true, buat: false, ubah: false, hapus: false },
+    dashboard: { lihat: false, buat: false, ubah: false, hapus: false },
     kategori: { lihat: false, buat: false, ubah: false, hapus: false },
     superset: { lihat: false, buat: false, ubah: false, hapus: false },
     user: { lihat: false, buat: false, ubah: false, hapus: false },
@@ -264,16 +264,12 @@ export function useAuth() {
   const canManageRoles = computed(() => isSuperadmin.value)
   const canManagePreferences = computed(() => hasPermission('preferensi', 'lihat'))
 
-  // Category admin views: governed by 'kategori' module permissions
-  const canViewParents = computed(() =>
-    isSuperadmin.value || isAdmin.value ? hasPermission('kategori', 'lihat') : hasKategoriWrite.value
-  )
+  // Category & dashboard admin views: governed uniformly by module 'lihat' permission
+  const canViewParents = computed(() => hasPermission('kategori', 'lihat'))
   const canCreateParent = computed(() => hasPermission('kategori', 'buat'))
   const canEditParent = computed(() => hasPermission('kategori', 'ubah'))
   const canDeleteParent = computed(() => hasPermission('kategori', 'hapus'))
-  const canManageDashboards = computed(() =>
-    isSuperadmin.value || isAdmin.value ? hasPermission('dashboard', 'lihat') : hasDashboardWrite.value
-  )
+  const canManageDashboards = computed(() => hasPermission('dashboard', 'lihat'))
   const canViewLogs = computed(() => hasPermission('log', 'lihat'))
   const canManageSuperset = computed(() => hasPermission('superset', 'lihat'))
 

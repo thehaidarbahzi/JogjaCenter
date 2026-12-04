@@ -305,6 +305,8 @@ router.beforeEach(async (to, _from, next) => {
             if (!hasPermission('log', 'lihat')) {
                 return next('/dashboard')
             }
+        } else {
+            return next('/dashboard')
         }
     }
 

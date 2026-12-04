@@ -72,6 +72,11 @@ class WorkflowIntegrityTest extends TestCase
             'key' => 'site_tagline',
             'value' => 'Jogja Terpadu',
         ])->assertStatus(200);
+
+        // Admin with preferensi.hapus = false cannot delete preferences
+        $this->deleteJson('/api/app/setting/preference', [
+            'key' => 'site_tagline',
+        ])->assertStatus(403);
     }
 
     public function test_user_index_includes_pending_and_expired_invitations_and_enforces_validation(): void
@@ -123,17 +128,27 @@ class WorkflowIntegrityTest extends TestCase
         // Cancelling invitation works
         $this->deleteJson("/api/app/user/invitation/{$pendingInvite->id}")->assertStatus(200);
 
-        // Updating active user to soft-deleted user's email returns 422 instead of 500
+        // Updating active user to soft-deleted user's email succeeds cleanly
         $this->putJson("/api/app/user/{$activeTarget->id}", [
             'email' => 'deleted@example.com',
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['email']);
+        ])->assertStatus(200);
 
         // Updating username shorter than 5 chars fails validation cleanly
         $this->putJson("/api/app/user/{$activeTarget->id}", [
             'username' => 'abcd',
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['username']);
+
+        // Inviting a new account with a previously deleted email succeeds cleanly
+        $this->postJson('/api/app/user/invite', [
+            'email' => 'deleted@example.com',
+            'role' => 'user',
+        ])->assertStatus(409); // currently active on $activeTarget
+        $activeTarget->delete();
+        $this->postJson('/api/app/user/invite', [
+            'email' => 'deleted@example.com',
+            'role' => 'user',
+        ])->assertStatus(200);
     }
 
     public function test_category_and_dashboard_update_delete_and_superset_checks(): void

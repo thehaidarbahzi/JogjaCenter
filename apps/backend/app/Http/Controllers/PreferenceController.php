@@ -667,7 +667,7 @@ class PreferenceController extends Controller
             str_contains($key, "photo") ||
             str_contains($key, "foto")
         ) {
-            return ["mimes:jpg,jpeg,png,webp", "max:10240"];
+            return ["mimes:jpg,jpeg,png,webp", "max:5120"];
         }
 
         return ["mimes:png,jpg,jpeg,webp,svg,ico", "max:10240"];

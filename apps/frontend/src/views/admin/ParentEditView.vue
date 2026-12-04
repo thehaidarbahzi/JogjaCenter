@@ -51,6 +51,10 @@ async function handleSave() {
     errorMessage.value = 'Status publikasi wajib dipilih.'
     return
   }
+  if (form.value.description.length > 1000) {
+    errorMessage.value = 'Deskripsi kategori maksimal 1000 karakter.'
+    return
+  }
   isLoading.value = true
   errorMessage.value = ''
 
@@ -124,12 +128,17 @@ async function handleSave() {
         <textarea
           v-model="form.description"
           rows="4"
-          maxlength="1000"
           placeholder="Masukkan deskripsi ringkasan kategori"
-          class="w-full rounded-[8px] border border-[#e2e8f0] bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs resize-none"
+          :class="[
+            'w-full rounded-[8px] border bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs resize-none',
+            form.description.length > 1000 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+          ]"
         ></textarea>
-        <p class="text-[12px] leading-[18px] text-[#64748b]">
-          Maksimal 1000 karakter untuk ringkasan kategori.
+        <p v-if="form.description.length > 1000" class="text-[12px] leading-[18px] text-[#d33027]">
+          Deskripsi kategori maksimal 1000 karakter ({{ form.description.length }}/1000).
+        </p>
+        <p v-else class="text-[12px] leading-[18px] text-[#64748b]">
+          Maksimal 1000 karakter untuk ringkasan kategori ({{ form.description.length }}/1000).
         </p>
       </div>
 

@@ -23,6 +23,29 @@ class User extends Authenticatable
         "password" => "hashed",
     ];
 
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user) {
+            if ($user->isForceDeleting()) {
+                return;
+            }
+
+            $suffix = ".del.{$user->id}." . time();
+            $updates = [];
+
+            if ($user->email && !str_contains($user->email, ".del.{$user->id}.")) {
+                $updates["email"] = mb_substr($user->email, 0, 200) . $suffix;
+            }
+            if ($user->username && !str_contains($user->username, "_del_{$user->id}_")) {
+                $updates["username"] = mb_substr($user->username, 0, 14) . "_del_{$user->id}_" . time();
+            }
+
+            if ($updates !== []) {
+                $user->forceFill($updates)->saveQuietly();
+            }
+        });
+    }
+
     public function getNameAttribute(): ?string
     {
         return $this->fullname;

@@ -140,7 +140,7 @@ class UserController extends Controller
             "fullname" => ["nullable", "string", "max:100"],
             "name" => ["nullable", "string", "max:100"],
             "username" => ["nullable", "string", "min:5", "max:30", Rule::unique("users", "username")->ignore($id)->withoutTrashed()],
-            "email" => ["nullable", "email", "max:255", Rule::unique("users", "email")->ignore($id)],
+            "email" => ["nullable", "email", "max:255", Rule::unique("users", "email")->ignore($id)->withoutTrashed()],
             "role_id" => ["nullable"],
             "role" => ["nullable"],
         ]);

@@ -19,7 +19,7 @@ class RequireRole
             'kategori' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'superset' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'user' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
-            'preferensi' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
+            'preferensi' => ['lihat' => true, 'buat' => false, 'ubah' => true, 'hapus' => true],
             'log' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
         ],
         'admin' => [
@@ -28,12 +28,12 @@ class RequireRole
             'kategori' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'superset' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
             'user' => ['lihat' => true, 'buat' => true, 'ubah' => true, 'hapus' => true],
-            'preferensi' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
+            'preferensi' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'log' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
         ],
         'user' => [
             'katalog' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
-            'dashboard' => ['lihat' => true, 'buat' => false, 'ubah' => false, 'hapus' => false],
+            'dashboard' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'kategori' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'superset' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
             'user' => ['lihat' => false, 'buat' => false, 'ubah' => false, 'hapus' => false],
@@ -148,6 +148,10 @@ class RequireRole
         }
 
         $method = strtoupper($request->method());
+
+        if (str_contains($request->path(), 'setting/preference') && $method === 'POST') {
+            return 'ubah';
+        }
 
         return match ($method) {
             'GET', 'HEAD' => 'lihat',
@@ -299,13 +303,6 @@ class RequireRole
     protected static function hasDynamicPermission($user, string $userRole, string $module, string $action): bool
     {
         $effective = self::getEffectivePermissions($user);
-
-        // Preferensi uses a single Active/Inactive toggle ('lihat') governing view and save actions
-        if ($module === 'preferensi') {
-            return !empty($effective['preferensi']['lihat'])
-                || !empty($effective['preferensi']['ubah'])
-                || !empty($effective['preferensi']['buat']);
-        }
 
         if (isset($effective[$module][$action])) {
             return (bool) $effective[$module][$action];

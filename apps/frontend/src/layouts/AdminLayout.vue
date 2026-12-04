@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import logoDefault from '@/assets/logo.svg'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import { authService } from '@/services/authService'
 import { useAuth } from '@/composables/useAuth'
 import { usePreferencesStore } from '@/stores/preferencesStore'
@@ -50,6 +51,36 @@ watch(
 )
 
 const isUserMenuOpen = ref(false)
+const isLogoutModalOpen = ref(false)
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000
+let idleTimer: ReturnType<typeof setTimeout> | null = null
+
+async function handleIdleTimeout() {
+  if (!isAuthenticated.value) return
+  try {
+    await authService.logout()
+  } catch {
+    // ignore
+  }
+  clearAuth()
+  router.push('/login?reason=idle')
+}
+
+function resetIdleTimer() {
+  if (idleTimer) clearTimeout(idleTimer)
+  if (!isAuthenticated.value) return
+  idleTimer = setTimeout(handleIdleTimeout, IDLE_TIMEOUT_MS)
+}
+
+const activityEvents = ['mousemove', 'keydown', 'click', 'scroll'] as const
+onMounted(() => {
+  activityEvents.forEach((evt) => window.addEventListener(evt, resetIdleTimer, { passive: true }))
+  resetIdleTimer()
+})
+onBeforeUnmount(() => {
+  activityEvents.forEach((evt) => window.removeEventListener(evt, resetIdleTimer))
+  if (idleTimer) clearTimeout(idleTimer)
+})
 
 // Top navigation items (Menu Utama)
 const visibleGeneralNav = computed(() => [
@@ -191,7 +222,7 @@ async function handleLogout() {
 
           <!-- Logout Button (Figma: text-[#d33027] hover:bg-[#ffece9]) -->
           <button
-            @click="handleLogout"
+            @click="isUserMenuOpen = false; isLogoutModalOpen = true"
             class="w-full text-left px-[12px] h-[40px] rounded-[8px] text-[14px] font-medium text-[#d33027] hover:bg-[#ffece9] flex items-center gap-[8px] cursor-pointer transition"
           >
             <LogOut class="size-[20px] text-[#d33027] shrink-0" />
@@ -308,5 +339,15 @@ async function handleLogout() {
         <router-view />
       </main>
     </div>
+
+    <ConfirmDeleteModal
+      :is-open="isLogoutModalOpen"
+      title="Keluar dari Akun?"
+      message="Apakah Anda yakin ingin mengakhiri sesi dan keluar dari sistem?"
+      confirm-text="Keluar"
+      cancel-text="Batal"
+      @confirm="isLogoutModalOpen = false; handleLogout()"
+      @cancel="isLogoutModalOpen = false"
+    />
   </div>
 </template>

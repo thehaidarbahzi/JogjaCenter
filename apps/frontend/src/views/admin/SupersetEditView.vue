@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Eye, EyeOff, CheckCircle2, Trash2, RefreshCw, AlertCircle } from 'lucide-vue-next'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import { supersetService } from '@/services/supersetService'
 
 const router = useRouter()
@@ -18,6 +19,20 @@ const testStatus = ref<'none' | 'success' | 'failed'>('none')
 const successMessage = ref('')
 const isSaving = ref(false)
 const errorMessage = ref('')
+
+watch([host, username, password], () => {
+  if (testStatus.value !== 'none') {
+    testStatus.value = 'none'
+    successMessage.value = ''
+  }
+})
+
+function validateSupersetMaxLengths(): string | null {
+  if (host.value.trim().length > 255) return 'Host server maksimal 255 karakter.'
+  if (username.value.trim().length > 255) return 'Username maksimal 255 karakter.'
+  if (password.value.length > 255) return 'Password maksimal 255 karakter.'
+  return null
+}
 
 onMounted(async () => {
   if (id) {
@@ -36,6 +51,11 @@ onMounted(async () => {
 async function handleTestConnection() {
   if (!host.value.trim()) {
     errorMessage.value = 'Masukkan Host Server terlebih dahulu.'
+    return
+  }
+  const lenErr = validateSupersetMaxLengths()
+  if (lenErr) {
+    errorMessage.value = lenErr
     return
   }
 
@@ -67,6 +87,15 @@ async function handleTestConnection() {
 }
 
 async function handleSave() {
+  if (testStatus.value !== 'success') {
+    errorMessage.value = 'Lakukan Test Connection hingga berhasil sebelum menyimpan perubahan.'
+    return
+  }
+  const lenErr = validateSupersetMaxLengths()
+  if (lenErr) {
+    errorMessage.value = lenErr
+    return
+  }
   isSaving.value = true
   errorMessage.value = ''
 
@@ -88,14 +117,25 @@ async function handleSave() {
   }
 }
 
-async function handleDelete() {
-  if (confirm(`Apakah Anda yakin ingin menghapus koneksi "${host.value}"?`)) {
-    try {
-      await supersetService.delete(id)
-    } catch {
-      // ignore
-    }
+const isDeleteModalOpen = ref(false)
+const isDeleting = ref(false)
+
+function handleDelete() {
+  isDeleteModalOpen.value = true
+}
+
+async function confirmDelete() {
+  isDeleting.value = true
+  errorMessage.value = ''
+  try {
+    await supersetService.delete(id)
+    isDeleteModalOpen.value = false
     router.push('/admin/superset')
+  } catch (err: any) {
+    isDeleteModalOpen.value = false
+    errorMessage.value = err?.response?.data?.message || 'Gagal menghapus koneksi Superset.'
+  } finally {
+    isDeleting.value = false
   }
 }
 </script>
@@ -165,9 +205,14 @@ async function handleDelete() {
             v-model="host"
             type="text"
             required
-            maxlength="255"
-            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs font-mono"
+            :class="[
+              'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs font-mono',
+              host.trim().length > 255 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+            ]"
           />
+          <p v-if="host.trim().length > 255" class="text-[12px] text-[#d33027]">
+            Host server maksimal 255 karakter ({{ host.trim().length }}/255).
+          </p>
         </div>
 
         <!-- Username -->
@@ -179,9 +224,14 @@ async function handleDelete() {
             v-model="username"
             type="text"
             required
-            maxlength="255"
-            class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+            :class="[
+              'w-full h-[48px] rounded-[8px] border bg-white px-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+              username.trim().length > 255 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+            ]"
           />
+          <p v-if="username.trim().length > 255" class="text-[12px] text-[#d33027]">
+            Username maksimal 255 karakter ({{ username.trim().length }}/255).
+          </p>
         </div>
 
         <!-- Password -->
@@ -193,9 +243,11 @@ async function handleDelete() {
             <input
               v-model="password"
               :type="showPassword ? 'text' : 'password'"
-              maxlength="255"
               placeholder="••••••••••••••••••••••"
-              class="w-full h-[48px] rounded-[8px] border border-[#e2e8f0] bg-white px-[16px] pr-[44px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:border-[#2952cc] focus:outline-none transition shadow-xs"
+              :class="[
+                'w-full h-[48px] rounded-[8px] border bg-white px-[16px] pr-[44px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#64748b] focus:outline-none transition shadow-xs',
+                password.length > 255 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+              ]"
             />
             <button
               type="button"
@@ -208,6 +260,9 @@ async function handleDelete() {
               <EyeOff v-else class="size-[20px]" />
             </button>
           </div>
+          <p v-if="password.length > 255" class="text-[12px] text-[#d33027]">
+            Password maksimal 255 karakter ({{ password.length }}/255).
+          </p>
         </div>
       </div>
 
@@ -240,8 +295,8 @@ async function handleDelete() {
           </button>
           <button
             type="submit"
-            :disabled="isSaving"
-            class="h-[48px] flex-1 sm:flex-none sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:opacity-70"
+            :disabled="isSaving || testStatus !== 'success'"
+            class="h-[48px] flex-1 sm:flex-none sm:w-[184px] rounded-[8px] bg-[#2952cc] hover:bg-blue-700 active:bg-blue-800 text-white font-medium text-[14px] leading-[20px] shadow-xs transition flex items-center justify-center cursor-pointer disabled:bg-[#e2e8f0] disabled:text-[#64748b] disabled:hover:bg-[#e2e8f0] disabled:cursor-not-allowed"
           >
             <span v-if="!isSaving">Simpan Perubahan</span>
             <span v-else>Menyimpan...</span>
@@ -249,5 +304,16 @@ async function handleDelete() {
         </div>
       </div>
     </form>
+
+    <ConfirmDeleteModal
+      :is-open="isDeleteModalOpen"
+      title="Hapus Koneksi?"
+      :message="`Apakah Anda yakin ingin menghapus koneksi &quot;${host}&quot;?`"
+      confirm-text="Hapus"
+      cancel-text="Batal"
+      :is-loading="isDeleting"
+      @confirm="confirmDelete"
+      @cancel="isDeleteModalOpen = false"
+    />
   </div>
 </template>

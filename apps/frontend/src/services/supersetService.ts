@@ -30,6 +30,14 @@ export interface SupersetTestPayload {
     id?: number | string
 }
 
+export interface SupersetDashboardOption {
+    id: number | string
+    title: string
+    published: boolean
+    embedded_uuid: string | null
+    has_embedded: boolean
+}
+
 export const supersetService = {
     async getAll(): Promise<SupersetItem[]> {
         const response = await apiClient.get<{ data: SupersetItem[] }>('/app/setting/superset')
@@ -64,6 +72,13 @@ export const supersetService = {
     async testConnection(payload: SupersetTestPayload): Promise<{ message: string }> {
         const response = await apiClient.post<{ message: string }>('/app/setting/superset/test-connection', payload)
         return response.data
+    },
+
+    async getDashboards(connectionId: number | string): Promise<SupersetDashboardOption[]> {
+        const response = await apiClient.get<{ data: SupersetDashboardOption[] }>(
+            `/app/setting/superset/${connectionId}/dashboards`
+        )
+        return response.data?.data || []
     },
 
     async fetchGuestToken(

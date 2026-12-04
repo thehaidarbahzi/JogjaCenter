@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 
 // Public Authentication endpoints
 Route::prefix("auth")->group(function () {
-    Route::post("/login", [AuthController::class, "login"])->name("login");
+    Route::post("/login", [AuthController::class, "login"])->middleware("throttle:10,1")->name("login");
     Route::post("/request-reset", [AuthController::class, "generateReset"]);
     Route::post("/validate-reset", [AuthController::class, "validateReset"]);
     Route::post("/reset", [AuthController::class, "resetUser"]);
@@ -97,6 +97,7 @@ Route::middleware(["auth:sanctum", "role:dynamic"])->group(function () {
         // Superset routes (governed by 'superset' module permissions)
         Route::prefix("setting")->group(function () {
             Route::post("/superset/test-connection", [SupersetController::class, "testConnection"]);
+            Route::get("/superset/{id}/dashboards", [SupersetController::class, "listDashboards"]);
             Route::post("/superset", [SupersetController::class, "add"]);
             Route::put("/superset", [SupersetController::class, "update"]);
             Route::delete("/superset", [
@@ -115,6 +116,7 @@ Route::middleware(["auth:sanctum", "role:dynamic"])->group(function () {
 
             // Superset alias under dashboard
             Route::post("/superset/test-connection", [SupersetController::class, "testConnection"]);
+            Route::get("/superset/{id}/dashboards", [SupersetController::class, "listDashboards"]);
             Route::post("/superset", [SupersetController::class, "add"]);
             Route::put("/superset", [SupersetController::class, "update"]);
             Route::delete("/superset", [

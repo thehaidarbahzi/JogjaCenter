@@ -179,4 +179,27 @@ class RbacMatrixTest extends TestCase
             ->assertJsonPath('user.permissions.log.lihat', true)
             ->assertJsonPath('user.permissions.preferensi.ubah', false);
     }
+
+    public function test_default_permissions_deny_admin_preferences_and_user_admin_dashboards(): void
+    {
+        $admin = $this->createUserWithRole('admin', 'admin-def@example.com', 'admindefault');
+        $regularUser = $this->createUserWithRole('user', 'user-def@example.com', 'userdefault');
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/auth/me')
+            ->assertStatus(200)
+            ->assertJsonPath('user.permissions.preferensi.lihat', false);
+        $this->postJson('/api/app/setting/preference', [
+            'key' => 'site_name',
+            'value' => 'Blocked',
+        ])->assertStatus(403);
+
+        Sanctum::actingAs($regularUser);
+        $this->getJson('/api/auth/me')
+            ->assertStatus(200)
+            ->assertJsonPath('user.permissions.katalog.lihat', true)
+            ->assertJsonPath('user.permissions.dashboard.lihat', false);
+        $this->postJson('/api/app/dashboard/content', [])->assertStatus(403);
+        $this->postJson('/api/app/setting/superset/test-connection', [])->assertStatus(403);
+    }
 }
