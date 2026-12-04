@@ -161,6 +161,10 @@ class SupersetController extends Controller
             "host" => ["required", "string", "max:255", Rule::unique("supersets", "host")],
             "username" => ["required", "string", "max:255"],
             "password" => ["required", "string", "max:255"],
+        ], [
+            "host.max" => "Host server maksimal 255 karakter.",
+            "username.max" => "Username maksimal 255 karakter.",
+            "password.max" => "Password maksimal 255 karakter.",
         ]);
 
         $superset = Superset::create([
@@ -212,6 +216,10 @@ class SupersetController extends Controller
             ],
             "username" => ["required_without:host,password", "string", "max:255"],
             "password" => ["nullable", "string", "max:255"],
+        ], [
+            "host.max" => "Host server maksimal 255 karakter.",
+            "username.max" => "Username maksimal 255 karakter.",
+            "password.max" => "Password maksimal 255 karakter.",
         ]);
 
         $superset = Superset::find($validation["id"]);
@@ -512,6 +520,87 @@ class SupersetController extends Controller
         }
 
         return response()->json(["data" => $superset], Response::HTTP_OK);
+    }
+
+    public function listDashboards(Request $request, int $id)
+    {
+        $superset = Superset::find($id);
+
+        if (!$superset) {
+            return response()->json(
+                ["message" => "Koneksi Superset tidak ditemukan."],
+                Response::HTTP_NOT_FOUND,
+            );
+        }
+
+        try {
+            $host = trim((string) $superset->host);
+            if (!preg_match('#^https?://#i', $host)) {
+                $host = "https://{$host}";
+            }
+            $baseUrl = rtrim($host, "/");
+
+            $loginRes = Http::timeout(10)->post("{$baseUrl}/api/v1/security/login", [
+                "username" => $superset->username,
+                "password" => $superset->password,
+                "provider" => config("services.superset.provider", "db"),
+                "refresh" => true,
+            ]);
+
+            if (!$loginRes->successful() || !$loginRes->json("access_token")) {
+                return response()->json(
+                    ["message" => "Gagal autentikasi ke server Superset."],
+                    Response::HTTP_BAD_REQUEST,
+                );
+            }
+
+            $accessToken = (string) $loginRes->json("access_token");
+            $dashRes = Http::timeout(10)
+                ->withToken($accessToken)
+                ->get("{$baseUrl}/api/v1/dashboard/", ["q" => "(page_size:100)"]);
+
+            if (!$dashRes->successful()) {
+                return response()->json(
+                    ["message" => "Gagal mengambil daftar dashboard dari Superset."],
+                    Response::HTTP_BAD_REQUEST,
+                );
+            }
+
+            $items = $dashRes->json("result", []);
+            if (!is_array($items)) {
+                $items = [];
+            }
+
+            $embeddedResponses = Http::pool(fn ($pool) => collect($items)
+                ->map(fn ($d) => $pool->as((string) ($d["id"] ?? ""))
+                    ->timeout(8)
+                    ->withToken($accessToken)
+                    ->get("{$baseUrl}/api/v1/dashboard/" . ($d["id"] ?? 0) . "/embedded"))
+                ->all());
+
+            $dashboards = collect($items)->map(function ($d) use ($embeddedResponses) {
+                $dashId = (string) ($d["id"] ?? "");
+                $embResp = $embeddedResponses[$dashId] ?? null;
+                $embeddedUuid = ($embResp instanceof \Illuminate\Http\Client\Response && $embResp->successful())
+                    ? ($embResp->json("result.uuid") ?: null)
+                    : null;
+
+                return [
+                    "id" => $d["id"] ?? null,
+                    "title" => $d["dashboard_title"] ?? ("Dashboard #" . $dashId),
+                    "published" => (bool) ($d["published"] ?? false),
+                    "embedded_uuid" => $embeddedUuid,
+                    "has_embedded" => $embeddedUuid !== null,
+                ];
+            })->values();
+
+            return response()->json(["data" => $dashboards], Response::HTTP_OK);
+        } catch (\Throwable $e) {
+            return response()->json(
+                ["message" => "Gagal terhubung ke server Superset: " . $e->getMessage()],
+                Response::HTTP_BAD_REQUEST,
+            );
+        }
     }
 
     private function fetchPresetGuestToken(

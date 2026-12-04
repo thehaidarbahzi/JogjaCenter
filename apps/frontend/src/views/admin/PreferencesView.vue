@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import {
   AlertCircle,
   CheckCircle2,
@@ -18,10 +19,12 @@ import {
 } from 'lucide-vue-next'
 import logoDefault from '@/assets/logo.svg'
 import tuguDefault from '@/assets/tugu.jpg'
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal.vue'
 import { preferenceService, type PreferenceItem } from '@/services/preferenceService'
 import { usePreferencesStore, resolveAssetUrl } from '@/stores/preferencesStore'
 import { useAuth } from '@/composables/useAuth'
 
+const router = useRouter()
 const { hasPermission } = useAuth()
 
 type PreferenceTab = 'identitas' | 'warna' | 'banner' | 'footer' | 'metadata'
@@ -32,6 +35,10 @@ const saveSuccess = ref(false)
 const saveError = ref('')
 const uploadErrorMessage = ref('')
 const isDirty = ref(false)
+const isResetModalOpen = ref(false)
+const isDiscardModalOpen = ref(false)
+const pendingTab = ref<PreferenceTab | null>(null)
+const pendingRoute = ref<string | null>(null)
 const prefList = ref<PreferenceItem[]>([])
 const preferencesStore = usePreferencesStore()
 
@@ -272,14 +279,17 @@ onMounted(async () => {
 })
 
 function triggerLogoUpload() {
+  if (!hasPermission('preferensi', 'ubah')) return
   logoInputRef.value?.click()
 }
 
 function triggerFaviconUpload() {
+  if (!hasPermission('preferensi', 'ubah')) return
   faviconInputRef.value?.click()
 }
 
 function triggerBannerUpload() {
+  if (!hasPermission('preferensi', 'ubah')) return
   bannerInputRef.value?.click()
 }
 
@@ -382,15 +392,15 @@ async function handleBannerChange(event: Event) {
   const file = target.files?.[0]
   if (!file) return
 
-  // Format JPG/JPEG/PNG/WEBP, maks. 2 MB
+  // Format JPG/JPEG/PNG/WEBP, maks. 5 MB
   const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']
   if (!validTypes.includes(file.type) && !/\.(jpe?g|png|webp)$/i.test(file.name)) {
     uploadErrorMessage.value = 'Format foto banner harus berupa JPG, JPEG, PNG, atau WebP.'
     target.value = ''
     return
   }
-  if (file.size > 2 * 1024 * 1024) {
-    uploadErrorMessage.value = 'Ukuran foto banner maksimal 2 MB.'
+  if (file.size > 5 * 1024 * 1024) {
+    uploadErrorMessage.value = 'Ukuran foto banner maksimal 5 MB.'
     target.value = ''
     return
   }
@@ -429,6 +439,7 @@ function markDirty() {
 }
 
 function handleResetCurrentTab() {
+  if (!hasPermission('preferensi', 'hapus')) return
   if (activeTab.value === 'identitas') {
     identitasForm.value = JSON.parse(JSON.stringify(initialIdentitas))
     pendingLogoFile.value = null
@@ -449,10 +460,50 @@ function handleResetCurrentTab() {
 }
 
 function handleCancel() {
+  if (isDirty.value) {
+    pendingTab.value = null
+    pendingRoute.value = null
+    isDiscardModalOpen.value = true
+    return
+  }
   resetToSaved()
 }
 
+function requestTabSwitch(tab: PreferenceTab) {
+  if (tab === activeTab.value) return
+  if (isDirty.value) {
+    pendingTab.value = tab
+    pendingRoute.value = null
+    isDiscardModalOpen.value = true
+    return
+  }
+  activeTab.value = tab
+}
+
+function confirmDiscardChanges() {
+  resetToSaved()
+  isDiscardModalOpen.value = false
+  if (pendingTab.value) {
+    activeTab.value = pendingTab.value
+    pendingTab.value = null
+  } else if (pendingRoute.value) {
+    const target = pendingRoute.value
+    pendingRoute.value = null
+    router.push(target)
+  }
+}
+
+onBeforeRouteLeave((to) => {
+  if (isDirty.value && !isSaving.value) {
+    pendingTab.value = null
+    pendingRoute.value = to.fullPath
+    isDiscardModalOpen.value = true
+    return false
+  }
+})
+
 async function handleSave() {
+  if (!hasPermission('preferensi', 'ubah')) return
   if (!colorHexValid.value && activeTab.value === 'warna') return
   if (isUploadingAny.value) return
 
@@ -581,7 +632,7 @@ async function handleSave() {
     <div class="h-[48px] rounded-[8px] border border-slate-200 bg-white flex overflow-hidden w-full shrink-0">
       <button
         type="button"
-        @click="activeTab = 'identitas'"
+        @click="requestTabSwitch('identitas')"
         :class="[
           'flex-1 h-full flex flex-col items-center justify-center relative cursor-pointer font-medium text-[14px] transition-colors',
           activeTab === 'identitas'
@@ -600,7 +651,7 @@ async function handleSave() {
 
       <button
         type="button"
-        @click="activeTab = 'warna'"
+        @click="requestTabSwitch('warna')"
         :class="[
           'flex-1 h-full flex flex-col items-center justify-center relative cursor-pointer font-medium text-[14px] transition-colors',
           activeTab === 'warna'
@@ -619,7 +670,7 @@ async function handleSave() {
 
       <button
         type="button"
-        @click="activeTab = 'banner'"
+        @click="requestTabSwitch('banner')"
         :class="[
           'flex-1 h-full flex flex-col items-center justify-center relative cursor-pointer font-medium text-[14px] transition-colors',
           activeTab === 'banner'
@@ -638,7 +689,7 @@ async function handleSave() {
 
       <button
         type="button"
-        @click="activeTab = 'footer'"
+        @click="requestTabSwitch('footer')"
         :class="[
           'flex-1 h-full flex flex-col items-center justify-center relative cursor-pointer font-medium text-[14px] transition-colors',
           activeTab === 'footer'
@@ -657,7 +708,7 @@ async function handleSave() {
 
       <button
         type="button"
-        @click="activeTab = 'metadata'"
+        @click="requestTabSwitch('metadata')"
         :class="[
           'flex-1 h-full flex flex-col items-center justify-center relative cursor-pointer font-medium text-[14px] transition-colors',
           activeTab === 'metadata'
@@ -708,17 +759,6 @@ async function handleSave() {
               class="w-full h-[48px] px-4 rounded-[8px] border border-slate-200 bg-white text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] placeholder:text-slate-400"
             />
             <span class="text-[12px] text-slate-500 mt-1 block">Maksimal 60 karakter.</span>
-          </div>
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Nama instansi</label>
-            <input
-              v-model="identitasForm.institutionName"
-              @input="markDirty"
-              type="text"
-              maxlength="120"
-              placeholder="Pemerintah Daerah Daerah Istimewa Yogyakarta"
-              class="w-full h-[48px] px-4 rounded-[8px] border border-slate-200 bg-white text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc] placeholder:text-slate-400"
-            />
           </div>
         </div>
 
@@ -1087,34 +1127,6 @@ async function handleSave() {
               </span>
             </div>
           </div>
-
-          <!-- Suggested palette (Figma 353:50078) -->
-          <div class="space-y-2 pt-3 border-t border-slate-200">
-            <label class="block text-[14px] font-medium text-slate-900">
-              Baru-baru ini dipakai
-            </label>
-            <div class="grid grid-cols-6 gap-[8px]">
-              <button
-                v-for="hex in ['#c9971c', '#16815d', '#d33027', '#7c3aed', '#0891b2', '#ea580c']"
-                :key="hex"
-                type="button"
-                @click="applySuggestedPrimary(hex)"
-                :title="hex.toUpperCase()"
-                class="h-[32px] rounded-[8px] transition-transform hover:scale-105 cursor-pointer relative shadow-xs"
-                :style="{ backgroundColor: hex }"
-              >
-                <span
-                  v-if="warnaForm.primary.toUpperCase() === hex.toUpperCase()"
-                  class="absolute inset-0 flex items-center justify-center text-white text-xs font-bold"
-                >
-                  ✓
-                </span>
-              </button>
-            </div>
-            <span class="text-[12px] text-slate-500 block">
-              Pilih warna aksen dengan rasio kontras minimal 3:1.
-            </span>
-          </div>
         </div>
       </div>
 
@@ -1180,33 +1192,6 @@ async function handleSave() {
           </div>
         </div>
 
-        <!-- Dynamic Button States (Figma 353:50119) -->
-        <div class="space-y-3">
-          <span class="text-[14px] font-medium text-slate-900 leading-[20px] block">State tombol</span>
-          <div class="grid grid-cols-3 gap-[12px]">
-            <button
-              type="button"
-              class="h-[48px] rounded-[8px] text-white text-[14px] font-medium flex items-center justify-center"
-              :style="{ backgroundColor: warnaForm.secondary }"
-            >
-              Aksi utama
-            </button>
-            <button
-              type="button"
-              class="h-[48px] rounded-[8px] text-[14px] font-medium bg-[#183278] text-white flex items-center justify-center"
-            >
-              Hover
-            </button>
-            <button
-              type="button"
-              disabled
-              class="h-[48px] rounded-[8px] text-[14px] font-medium bg-[#e2e8f0] text-[#64748b] flex items-center justify-center cursor-not-allowed"
-            >
-              Disabled
-            </button>
-          </div>
-        </div>
-
         <!-- Validation Notice (Figma 353:50125) -->
         <div
           v-if="!colorHexValid"
@@ -1256,7 +1241,7 @@ async function handleSave() {
             </div>
             <div class="text-[14px] font-medium text-slate-900">Unggah atau ganti gambar</div>
             <p class="text-[12px] text-slate-500">
-              Format PNG, JPG, WebP. Maksimal 2 MB. Rasio rekomendasi 16:9 atau 1200×675 px.
+              Format PNG, JPG, WebP. Maksimal 5 MB. Rasio rekomendasi 16:9 atau 1200×675 px.
             </p>
             <div class="text-[12px] font-mono text-[#2952cc] font-medium">
               {{ bannerForm.imageName }} • {{ bannerForm.imageSize }}
@@ -1271,10 +1256,10 @@ async function handleSave() {
             @input="markDirty"
             type="text"
             required
-            maxlength="70"
+            maxlength="100"
             class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
           />
-          <span class="text-[12px] text-slate-500 mt-1 block">Maksimal 70 karakter.</span>
+          <span class="text-[12px] text-slate-500 mt-1 block">Maksimal 100 karakter.</span>
         </div>
 
         <div>
@@ -1291,29 +1276,16 @@ async function handleSave() {
           </span>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Teks CTA</label>
-            <input
-              v-model="bannerForm.ctaText"
-              @input="markDirty"
-              type="text"
-              maxlength="30"
-              placeholder="Lihat Dashboard"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-            />
-          </div>
-          <div>
-            <label class="block text-[14px] font-medium text-slate-900 mb-1">Tautan CTA</label>
-            <input
-              v-model="bannerForm.ctaLink"
-              @input="markDirty"
-              type="text"
-              maxlength="200"
-              placeholder="/dashboard"
-              class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
-            />
-          </div>
+        <div>
+          <label class="block text-[14px] font-medium text-slate-900 mb-1">Teks CTA</label>
+          <input
+            v-model="bannerForm.ctaText"
+            @input="markDirty"
+            type="text"
+            maxlength="30"
+            placeholder="Lihat Dashboard"
+            class="w-full h-[48px] px-4 bg-white border border-slate-200 rounded-[8px] text-[14px] text-slate-900 focus:outline-none focus:border-[#2952cc] focus:ring-1 focus:ring-[#2952cc]"
+          />
         </div>
 
         <div class="pt-1 flex flex-col gap-2">
@@ -1336,9 +1308,6 @@ async function handleSave() {
             </span>
             <span class="text-[14px] font-normal text-slate-900">Tampilkan banner di halaman utama</span>
           </label>
-          <span class="text-[12px] text-slate-500">
-            Jika dinonaktifkan, halaman utama akan langsung menampilkan daftar dashboard.
-          </span>
         </div>
       </div>
 
@@ -1721,9 +1690,9 @@ async function handleSave() {
 
       <div class="flex items-center gap-3 justify-end">
         <button
-          v-if="hasPermission('preferensi', 'lihat')"
+          v-if="hasPermission('preferensi', 'hapus')"
           type="button"
-          @click="handleResetCurrentTab"
+          @click="isResetModalOpen = true"
           class="w-[144px] h-[48px] rounded-[8px] bg-[#183278] hover:bg-[#0f2260] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center shadow-xs"
         >
           Reset default
@@ -1736,7 +1705,7 @@ async function handleSave() {
           Batal
         </button>
         <button
-          v-if="hasPermission('preferensi', 'lihat')"
+          v-if="hasPermission('preferensi', 'ubah')"
           type="button"
           @click="handleSave"
           :disabled="isSaving || isUploadingAny || (!colorHexValid && activeTab === 'warna')"
@@ -1747,5 +1716,28 @@ async function handleSave() {
         </button>
       </div>
     </div>
+
+    <!-- Reset Confirmation Modal -->
+    <ConfirmDeleteModal
+      :is-open="isResetModalOpen"
+      title="Reset Pengaturan?"
+      message="Pengaturan pada tab ini akan dikembalikan ke nilai bawaan sistem. Klik Simpan setelahnya untuk menerapkan perubahan."
+      confirm-text="Reset"
+      cancel-text="Batal"
+      confirm-variant="primary"
+      @confirm="isResetModalOpen = false; handleResetCurrentTab()"
+      @cancel="isResetModalOpen = false"
+    />
+
+    <!-- Unsaved Changes Confirmation Modal -->
+    <ConfirmDeleteModal
+      :is-open="isDiscardModalOpen"
+      title="Buang Perubahan?"
+      message="Perubahan preferensi belum disimpan. Apakah Anda yakin ingin membuang perubahan ini?"
+      confirm-text="Buang"
+      cancel-text="Batal"
+      @confirm="confirmDiscardChanges"
+      @cancel="isDiscardModalOpen = false; pendingTab = null; pendingRoute = null"
+    />
   </div>
 </template>

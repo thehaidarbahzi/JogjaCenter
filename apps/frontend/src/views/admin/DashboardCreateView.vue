@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { AlertCircle } from 'lucide-vue-next'
 import BaseSelect from '@/components/common/BaseSelect.vue'
 import { menuService, type MenuItem, type VisibilityType } from '@/services/menuService'
-import { supersetService, type SupersetItem } from '@/services/supersetService'
+import { supersetService, type SupersetItem, type SupersetDashboardOption } from '@/services/supersetService'
 import { dashboardContentService } from '@/services/dashboardContentService'
 
 const router = useRouter()
@@ -23,6 +23,33 @@ const form = ref({
 
 const categories = ref<MenuItem[]>([])
 const supersetList = ref<SupersetItem[]>([])
+const remoteDashboards = ref<SupersetDashboardOption[]>([])
+const isLoadingRemoteDashboards = ref(false)
+
+const embeddedRemoteOptions = computed(() =>
+  remoteDashboards.value
+    .filter((d) => d.has_embedded && d.embedded_uuid)
+    .map((d) => ({
+      label: `${d.title} (${d.embedded_uuid})`,
+      value: d.embedded_uuid as string,
+    }))
+)
+
+watch(
+  () => form.value.supersetConnectionId,
+  async (connId) => {
+    remoteDashboards.value = []
+    if (!connId) return
+    isLoadingRemoteDashboards.value = true
+    try {
+      remoteDashboards.value = await supersetService.getDashboards(connId)
+    } catch {
+      remoteDashboards.value = []
+    } finally {
+      isLoadingRemoteDashboards.value = false
+    }
+  }
+)
 
 const supersetConnectionOptions = computed(() => [
   { label: 'Otomatis (.env / server default)', value: null },
@@ -73,6 +100,10 @@ async function handleSave() {
   }
   if (sid.length > 36) {
     errorMessage.value = 'ID dashboard Superset maksimal 36 karakter (UUID dashboard).'
+    return
+  }
+  if (form.value.deskripsi.length > 1000) {
+    errorMessage.value = 'Deskripsi dashboard maksimal 1000 karakter.'
     return
   }
 
@@ -169,12 +200,17 @@ async function handleSave() {
         </label>
         <textarea
           v-model="form.deskripsi"
-          maxlength="1000"
           placeholder="Tuliskan ringkasan isi, tujuan, dan cakupan data dashboard."
-          class="w-full h-[104px] rounded-[8px] border border-[#e2e8f0] bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#475569] focus:border-[#2952cc] focus:outline-none transition shadow-xs resize-none"
+          :class="[
+            'w-full h-[104px] rounded-[8px] border bg-white p-[16px] text-[14px] leading-[22px] text-[#0f172a] placeholder:text-[#475569] focus:outline-none transition shadow-xs resize-none',
+            form.deskripsi.length > 1000 ? 'border-[#d33027] focus:border-[#d33027]' : 'border-[#e2e8f0] focus:border-[#2952cc]',
+          ]"
         ></textarea>
-        <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
-          Maksimal 1000 karakter untuk ringkasan katalog.
+        <p v-if="form.deskripsi.length > 1000" class="font-normal text-[12px] leading-[18px] text-[#d33027]">
+          Deskripsi dashboard maksimal 1000 karakter ({{ form.deskripsi.length }}/1000).
+        </p>
+        <p v-else class="font-normal text-[12px] leading-[18px] text-[#64748b]">
+          Maksimal 1000 karakter untuk ringkasan katalog ({{ form.deskripsi.length }}/1000).
         </p>
       </div>
 
@@ -193,6 +229,19 @@ async function handleSave() {
         <p class="font-normal text-[12px] leading-[18px] text-[#64748b]">
           Koneksi diambil dari tab <router-link to="/admin/superset" class="text-[#2952cc] hover:underline">Kelola Superset</router-link>.
         </p>
+      </div>
+
+      <div v-if="form.supersetConnectionId && (isLoadingRemoteDashboards || embeddedRemoteOptions.length > 0)" class="flex flex-col gap-[4px] items-start w-full">
+        <label class="font-medium text-[14px] leading-[20px] text-[#0f172a]">
+          Pilih Dashboard dari Server Superset
+        </label>
+        <BaseSelect
+          v-model="form.supersetId"
+          aria-label="Pilih Dashboard dari Server Superset"
+          :disabled="isLoadingRemoteDashboards"
+          :placeholder="isLoadingRemoteDashboards ? 'Memuat daftar dashboard dari Superset...' : 'Pilih dashboard embedded (atau isi UUID manual di bawah)'"
+          :options="embeddedRemoteOptions"
+        />
       </div>
 
       <div class="flex flex-col gap-[4px] items-start w-full">

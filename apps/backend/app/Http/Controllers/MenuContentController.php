@@ -19,6 +19,10 @@ class MenuContentController extends Controller
             "superset_connection_id" => ["nullable", "integer", "exists:supersets,id"],
             "menu_id" => ["required", "integer", "exists:menus,id"],
             "visibility" => ["required", "in:public,private,off"],
+        ], [
+            "name.max" => "Judul dashboard maksimal 255 karakter.",
+            "description.max" => "Deskripsi dashboard maksimal 1000 karakter.",
+            "superset_id.max" => "ID dashboard Superset maksimal 36 karakter.",
         ]);
 
         $validation["description"] = $validation["description"] ?? "";
@@ -86,6 +90,10 @@ class MenuContentController extends Controller
                 "nullable",
                 "in:public,private,off",
             ],
+        ], [
+            "name.max" => "Judul dashboard maksimal 255 karakter.",
+            "description.max" => "Deskripsi dashboard maksimal 1000 karakter.",
+            "superset_id.max" => "ID dashboard Superset maksimal 36 karakter.",
         ]);
 
         $menu = MenuContent::find($validation["id"]);

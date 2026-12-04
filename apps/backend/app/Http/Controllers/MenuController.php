@@ -16,6 +16,9 @@ class MenuController extends Controller
             "name" => ["required", "string", "max:100", "unique:menus,name"],
             "description" => ["nullable", "string", "max:1000"],
             "visibility" => ["required", "in:public,private,off"],
+        ], [
+            "name.max" => "Nama kategori maksimal 100 karakter.",
+            "description.max" => "Deskripsi kategori maksimal 1000 karakter.",
         ]);
 
         $menu = Menu::create([
@@ -62,6 +65,9 @@ class MenuController extends Controller
                 "nullable",
                 "in:public,private,off",
             ],
+        ], [
+            "name.max" => "Nama kategori maksimal 100 karakter.",
+            "description.max" => "Deskripsi kategori maksimal 1000 karakter.",
         ]);
 
         $menu = Menu::find($validation["id"]);

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { embedDashboard } from '@superset-ui/embedded-sdk'
+import { RefreshCw } from 'lucide-vue-next'
 import { useAuth } from '@/composables/useAuth'
 import { dashboardContentService } from '@/services/dashboardContentService'
 import { supersetService } from '@/services/supersetService'
@@ -318,6 +319,15 @@ onMounted(async () => {
             Maaf, dashboard sedang tidak dapat ditampilkan. Silakan coba beberapa saat lagi.
           </p>
         </div>
+        <button
+          type="button"
+          @click="mountEmbeddedSuperset"
+          :disabled="isEmbedding"
+          class="mt-1 inline-flex items-center gap-2 h-[44px] px-5 rounded-[8px] bg-[#2952cc] hover:bg-blue-700 text-white text-[14px] font-medium transition cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw class="size-4" :class="{ 'animate-spin': isEmbedding }" />
+          <span>Muat Ulang</span>
+        </button>
       </div>
 
       <!-- Embedded Superset / Preset Mount Point -->

@@ -6,11 +6,13 @@ withDefaults(
     message: string
     confirmText?: string
     cancelText?: string
+    confirmVariant?: 'danger' | 'primary'
     isLoading?: boolean
   }>(),
   {
     confirmText: 'Hapus',
     cancelText: 'Batal',
+    confirmVariant: 'danger',
     isLoading: false,
   }
 )
@@ -76,7 +78,12 @@ function onBackdropClick(e: MouseEvent) {
               type="button"
               :disabled="isLoading"
               @click="emit('confirm')"
-              class="bg-[#d33027] hover:bg-[#b8261e] rounded-[8px] h-[48px] w-[120px] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center disabled:opacity-50"
+              :class="[
+                'rounded-[8px] h-[48px] w-[120px] text-white text-[14px] font-medium transition cursor-pointer flex items-center justify-center disabled:opacity-50',
+                confirmVariant === 'primary'
+                  ? 'bg-[#2952cc] hover:bg-blue-700'
+                  : 'bg-[#d33027] hover:bg-[#b8261e]',
+              ]"
             >
               <span v-if="isLoading">Memproses...</span>
               <span v-else>{{ confirmText }}</span>
